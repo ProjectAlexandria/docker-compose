@@ -94,7 +94,7 @@ services:
     labels:
       - service=${TRAEFIK_INDENT}
       - traefik.enable=true
-      - "traefik.http.routers.camunda.rule=PathPrefix(`/camunda`) || PathPrefix(`/engine-rest`)" #Login: /camunda/app/welcome/default/
+      - "traefik.http.routers.camunda.rule=PathPrefix(`/operaton`) || PathPrefix(`/camunda`) || PathPrefix(`/engine-rest`)" #Login: /operaton/app/welcome/default/
       - traefik.http.routers.camunda.entrypoints=web
     depends_on:
       - config-server
