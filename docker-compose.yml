@@ -85,7 +85,7 @@ services:
     volumes:
       - "config:/config" # not readonly, because new configs are automatically added.
   workflow-engine:
-    image: ghcr.io/fabcelhaft/camunda-config-server-ready:main
+    image: ghcr.io/fabcelhaft/operaton-config-server-ready:main
     restart: unless-stopped
     environment:
       SPRING_CLOUD_CONFIG_URI: http://config-server:8080
