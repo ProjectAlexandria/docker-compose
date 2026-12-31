@@ -1,0 +1,26 @@
+= docker-compose
+
+Deployment of Project Alexandria with Docker Compose: Traefik, PostgreSQL, SFTP, Grafana, config-server, the workflow engine and all services as `ghcr.io/...:main` images.
+
+== Quick start
+
+[source,bash]
+----
+# set passwords and ports in .env (see the run guide), then
+docker compose up -d
+docker compose ps
+----
+
+Full instructions (prerequisites, `.env` variables, ports, verification, Grafana, configuration of sources):
+https://github.com/ProjectAlexandria/monorepo-workspace/tree/main/docs/run-guide.md[run guide]. System overview: https://github.com/ProjectAlexandria/monorepo-workspace/tree/main/docs/architecture.md[architecture].
+
+== Files
+
+* `docker-compose.yml`: all services and volumes (`config`, `db`, `alexandriadata`, `grafana_data`)
+* `.env`: ports and passwords; **placeholders only, never commit real secrets**
+* `docker-compose/grafana/provisioning/datasources/db.yml`: Grafana data source `Postgres`
+
+== Known points
+
+* The volume of `filesystem-initiator` contains a hard-coded Windows path; adapt it.
+* Adding or renaming a service or port means editing this repo too.
