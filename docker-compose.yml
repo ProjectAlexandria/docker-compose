@@ -65,7 +65,7 @@ services:
       - traefik.tcp.routers.sftp.service=sftp
       - traefik.tcp.services.sftp.loadbalancer.server.port=2222
   db:
-    image: postgres:14.0
+    image: postgres:19.0
     restart: unless-stopped
     # command: postgres -c 'max_connections=100'
     environment:
