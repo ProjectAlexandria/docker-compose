@@ -1,4 +1,4 @@
-# K6: pod security per D12 (waiver: sftp runs as root, tracked).
+# K6: pod security per D12 (no exceptions: sftp is non-root since FAB-242).
 suite: K6 pod security
 templates: [postgres.yaml, grafana.yaml, config-server.yaml, workflow-engine.yaml, services.yaml, sftp.yaml]
 values: [../ci-secret.values.yaml]
@@ -30,14 +30,26 @@ tests:
         template: config-server.yaml
       - equal: {path: spec.template.spec.securityContext.runAsNonRoot, value: true}
         template: workflow-engine.yaml
-  - it: sftp is the tracked root exception but stays unprivileged
+  - it: sftp is non-root, drops ALL, read-only root filesystem, seccomp RuntimeDefault
     template: sftp.yaml
+    documentSelector: {path: kind, value: Deployment}
     asserts:
-      - equal: {path: "spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation", value: false}
-      - equal: {path: "spec.template.spec.containers[0].securityContext.privileged", value: false}
-      - equal: {path: "spec.template.spec.containers[0].securityContext.capabilities.drop", value: [ALL]}
+      - equal: {path: spec.template.spec.securityContext.runAsNonRoot, value: true}
+      - equal: {path: spec.template.spec.securityContext.runAsUser, value: 10001}
       - equal: {path: spec.template.spec.securityContext.seccompProfile.type, value: RuntimeDefault}
       - equal: {path: spec.template.spec.automountServiceAccountToken, value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation", value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.privileged", value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem", value: true}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.capabilities.drop", value: [ALL]}
+      - notExists: {path: "spec.template.spec.containers[0].securityContext.capabilities.add"}
+  - it: sftp allows key authentication only
+    template: sftp.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - contains: {path: "spec.template.spec.containers[0].env", content: {name: SFTPGO_SFTPD__PASSWORD_AUTHENTICATION, value: "0"}}
+      - contains: {path: "spec.template.spec.containers[0].env", content: {name: SFTPGO_SFTPD__KEYBOARD_INTERACTIVE_AUTHENTICATION, value: "0"}}
+      - contains: {path: "spec.template.spec.containers[0].env", content: {name: SFTPGO_HTTPD__BINDINGS__0__PORT, value: "0"}}
   - it: no workload uses hostNetwork or privileged
     asserts:
       - notExists: {path: spec.template.spec.hostNetwork}

@@ -22,7 +22,7 @@ tests:
     documentSelector: {path: metadata.name, value: allow-to-db}
     asserts:
       - equal: {path: 'spec.podSelector.matchLabels["app.kubernetes.io/name"]', value: db}
-  - it: allows ingress to sftp on 2222 from any pod or namespace by default
+  - it: allows ingress to sftp on 2222 from pods in the cluster by default (not from outside)
     documentSelector: {path: metadata.name, value: allow-sftp}
     asserts:
       - equal: {path: 'spec.podSelector.matchLabels["app.kubernetes.io/name"]', value: sftp}
@@ -35,6 +35,22 @@ tests:
     documentSelector: {path: metadata.name, value: allow-sftp}
     asserts:
       - equal: {path: "spec.ingress[0].from", value: [{ipBlock: {cidr: 203.0.113.0/24}}]}
+  - it: sftp admits external NodePort or LoadBalancer clients only with an ipBlock, alongside in-cluster pods if kept
+    set:
+      sftp.service.type: LoadBalancer
+      sftp.networkPolicy.from:
+        - ipBlock: {cidr: 198.51.100.0/24}
+        - podSelector: {}
+          namespaceSelector: {}
+    documentSelector: {path: metadata.name, value: allow-sftp}
+    asserts:
+      - equal: {path: "spec.ingress[0].from[0]", value: {ipBlock: {cidr: 198.51.100.0/24}}}
+      - equal: {path: "spec.ingress[0].from[1]", value: {podSelector: {}, namespaceSelector: {}}}
+      - equal: {path: "spec.ingress[0].ports", value: [{port: 2222, protocol: TCP}]}
+  - it: the default sftp sources contain no ipBlock (external clients need an explicit one)
+    documentSelector: {path: metadata.name, value: allow-sftp}
+    asserts:
+      - notExists: {path: "spec.ingress[0].from[0].ipBlock"}
   - it: internet egress excludes private ranges and the metadata endpoint by default
     documentSelector: {path: metadata.name, value: allow-internet-https}
     asserts:

@@ -19,3 +19,5 @@ spec:
 ---
 {{ include "alexandria.pvc" (dict "name" "alexandriadata" "cfg" .Values.persistence.alexandriadata "root" .) }}
 {{- end }}
+---
+{{ include "alexandria.pvc" (dict "name" "sftp-state" "cfg" .Values.persistence.sftpState "root" .) }}
