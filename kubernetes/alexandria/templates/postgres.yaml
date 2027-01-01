@@ -16,6 +16,7 @@ spec:
       containers:
         - name: postgres
           image: {{ include "alexandria.image" .Values.postgres.image }}
+          args: [-c, "max_connections={{ .Values.postgres.maxConnections }}"]
           ports: [{name: db, containerPort: 5432}]
           env:
             - name: POSTGRES_PASSWORD

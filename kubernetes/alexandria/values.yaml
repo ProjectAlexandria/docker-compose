@@ -54,6 +54,8 @@ postgres:
   image: {repository: postgres, tag: "14.25"}
   storage: {size: 5Gi, storageClassName: ""}
   service: {type: ClusterIP}    # NodePort / LoadBalancer optional
+  # Each Spring app opens a connection pool; the default of 100 is exhausted by 11 apps.
+  maxConnections: 300
   resources:
     requests: {cpu: 250m, memory: 512Mi}
     limits: {memory: 1Gi}

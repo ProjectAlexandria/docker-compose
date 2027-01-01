@@ -31,10 +31,12 @@ spec:
           livenessProbe:
             httpGet: {path: /actuator/health/liveness, port: http}
             periodSeconds: 20
+            timeoutSeconds: 5
             failureThreshold: 6
           readinessProbe:
             httpGet: {path: /actuator/health/readiness, port: http}
             periodSeconds: 10
+            timeoutSeconds: 5
           resources: {{- toYaml ($svc.resources | default $d.resources) | nindent 12 }}
           volumeMounts:
             - {name: tmp, mountPath: /tmp}
