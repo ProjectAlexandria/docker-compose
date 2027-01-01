@@ -2,6 +2,7 @@
 {{- $d := $.Values.serviceDefaults }}
 {{- $img := dict "repository" (printf "ghcr.io/projectalexandria/%s" $name) "tag" ($svc.image.tag | default "main") "digest" ($svc.image.digest | default "") }}
 {{- if $svc.image.repository }}{{ $_ := set $img "repository" $svc.image.repository }}{{ end }}
+{{- if (hasKey $svc "http" | ternary $svc.http $d.http) }}
 ---
 apiVersion: v1
 kind: Service
@@ -11,4 +12,5 @@ metadata:
 spec:
   selector: {{- include "alexandria.selector" (dict "name" $name "root" $) | nindent 4 }}
   ports: [{name: http, port: 8080, targetPort: http}]
+{{- end }}
 {{- end }}

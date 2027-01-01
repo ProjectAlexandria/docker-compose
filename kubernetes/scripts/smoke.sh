@@ -17,18 +17,26 @@ for p in /operaton/app/ /engine-rest/engine /grafana/api/health; do
 done
 stop
 
-# Every Spring service + engine + config-server actuator
+# config-server and every Spring service. The 10 services are external-task workers without an HTTP
+# server, so the check is: Ready, no restarts, and "Started" in the log. Services that do serve
+# actuator (chart value services.<name>.http=true) also get a /actuator/health call.
 for s in $(kubectl -n "$NS" get deploy -l app.kubernetes.io/part-of=alexandria -o jsonpath='{.items[*].metadata.name}'); do
-  case "$s" in grafana|sftp|workflow-engine) continue;; esac
-  pf "$NS" "$s" 18081 8080 || { echo "FAIL port-forward $s"; fail=1; continue; }
-  check curl -fsS --max-time 20 "http://127.0.0.1:18081/actuator/health"; echo
-  if [ "$s" = config-server ]; then
-    body="$(curl -fsS --max-time 20 http://127.0.0.1:18081/alexandria-cleanup/config-server)"
-    if grep -q '"password":"example"' <<<"$body"; then echo "FAIL config-server serves the plaintext example DB password"; fail=1
-    else echo "OK   config-server serves no plaintext DB password"; fi
+  case "$s" in grafana|sftp|workflow-engine|config-server) continue;; esac
+  restarts="$(kubectl -n "$NS" get pods -l "app.kubernetes.io/name=$s" -o jsonpath='{.items[*].status.containerStatuses[*].restartCount}')"
+  if [ "${restarts//[0 ]/}" = "" ]; then echo "OK   $s has no restarts"; else echo "FAIL $s restarts: $restarts"; fail=1; fi
+  if kubectl -n "$NS" logs "deploy/$s" --tail=2000 | grep -q ' Started '; then echo "OK   $s logged Started"; else echo "FAIL $s never logged Started"; fail=1; fi
+  if kubectl -n "$NS" get svc "$s" >/dev/null 2>&1; then
+    pf "$NS" "$s" 18081 8080 && check curl -fsS --max-time 20 "http://127.0.0.1:18081/actuator/health"; echo; stop
   fi
-  stop
 done
+
+# config-server: actuator, and it must not serve the plaintext example DB password (D8)
+pf "$NS" config-server 18082 8080 || { echo "FAIL port-forward config-server"; fail=1; }
+check curl -fsS --max-time 20 http://127.0.0.1:18082/actuator/health; echo
+body="$(curl -fsS --max-time 20 http://127.0.0.1:18082/alexandria-cleanup/config-server)"
+if grep -q '"password":"example"' <<<"$body"; then echo "FAIL config-server serves the plaintext example DB password"; fail=1
+else echo "OK   config-server serves no plaintext DB password"; fi
+stop
 
 # Postgres and SFTP
 check kubectl -n "$NS" exec db-0 -- pg_isready -U postgres

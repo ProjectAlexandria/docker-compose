@@ -92,6 +92,9 @@ jvmOptions: "-XX:MaxRAMPercentage=75"
 # Defaults for every entry of `services`.
 serviceDefaults:
   replicas: 1
+  # The services are Camunda external-task workers without an HTTP server (no /actuator port).
+  # Set http: true per service if one serves actuator on 8080.
+  http: false
   resources:
     requests: {cpu: 100m, memory: 384Mi}
     limits: {memory: 768Mi}
