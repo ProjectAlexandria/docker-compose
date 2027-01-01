@@ -65,3 +65,16 @@ tests:
       - exists: {path: "spec.template.spec.containers[0].readinessProbe.exec"}
       - notExists: {path: "spec.template.spec.containers[0].livenessProbe.httpGet"}
       - exists: {path: "spec.template.spec.containers[0].resources.limits.memory"}
+  - it: spring services wait for config-server before starting (fail-fast exit 1 restarts seen in smoke)
+    template: services.yaml
+    documentSelector: {path: metadata.name, value: cleanup}
+    asserts:
+      - equal: {path: "spec.template.spec.initContainers[0].name", value: wait-for-config-server}
+      - matchRegex: {path: "spec.template.spec.initContainers[0].args[0]", pattern: "config-server/8080"}
+      - equal: {path: "spec.template.spec.initContainers[0].securityContext.allowPrivilegeEscalation", value: false}
+      - equal: {path: "spec.template.spec.initContainers[0].securityContext.readOnlyRootFilesystem", value: true}
+      - exists: {path: "spec.template.spec.initContainers[0].resources.limits.memory"}
+  - it: the workflow engine waits for config-server too
+    template: workflow-engine.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.initContainers[0].name", value: wait-for-config-server}
