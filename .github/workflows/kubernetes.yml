@@ -1,0 +1,111 @@
+name: kubernetes
+
+on:
+  pull_request:
+    paths: ["kubernetes/**", ".github/workflows/kubernetes.yml"]
+  push:
+    branches: [main]
+    paths: ["kubernetes/**", ".github/workflows/kubernetes.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kubernetes-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HELM_UNITTEST_VERSION: v1.3.0
+  KUBECONFORM_VERSION: v0.8.0
+  KUBECONFORM_SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+  GITLEAKS_VERSION: 8.30.1
+  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+  KIND_VERSION: v0.30.0
+  KUBERNETES_VERSION: "1.33.0"
+  CHART: kubernetes/alexandria
+
+jobs:
+  static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.18.4
+      - name: helm lint --strict
+        run: helm lint "$CHART" --strict -f "$CHART/ci-secret.values.yaml"
+      - name: helm unittest
+        run: |
+          helm plugin install https://github.com/helm-unittest/helm-unittest --version "$HELM_UNITTEST_VERSION"
+          helm unittest "$CHART"
+      - name: kubeconform
+        run: |
+          curl -fsSL -o kc.tgz "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
+          echo "${KUBECONFORM_SHA256}  kc.tgz" | sha256sum -c -
+          tar xzf kc.tgz kubeconform
+          helm template alexandria "$CHART" -f "$CHART/ci-secret.values.yaml" \
+            | ./kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" -
+      - name: gitleaks
+        run: |
+          curl -fsSL -o gl.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gl.tgz" | sha256sum -c -
+          tar xzf gl.tgz gitleaks
+          ./gitleaks git --redact --verbose .
+
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs: static
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.18.4
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: ${{ env.KIND_VERSION }}
+          config: kubernetes/kind/kind-config.yaml
+      - name: Install Traefik v3
+        run: |
+          helm repo add traefik https://traefik.github.io/charts
+          helm install traefik traefik/traefik --version 43.4.0 --namespace traefik --create-namespace \
+            --set image.tag=v3.8.3 --set ingressClass.name=traefik --set ingressClass.enabled=true \
+            --set ingressRoute.dashboard.enabled=false --set service.spec.type=ClusterIP \
+            --wait --timeout 5m
+      - name: Create random Secret (generated here, never stored)
+        run: |
+          kubectl create namespace alexandria
+          kubectl -n alexandria create secret generic alexandria-secrets \
+            --from-literal=postgres-password="$(openssl rand -hex 16)" \
+            --from-literal=grafana-admin-password="$(openssl rand -hex 16)" \
+            --from-literal=sftp-password="$(openssl rand -hex 16)"
+      - name: Install chart
+        run: |
+          helm install alexandria "$CHART" --namespace alexandria -f kubernetes/ci-values.yaml
+      - name: Wait for all pods Ready
+        run: |
+          kubectl -n alexandria wait --for=condition=Ready pod --all --timeout=15m
+      - name: Smoke checks
+        run: kubernetes/scripts/smoke.sh
+      - name: Collect logs
+        if: always()
+        run: |
+          mkdir -p logs
+          kubectl get all,pvc,ingress,networkpolicy -A -o wide > logs/resources.txt 2>&1 || true
+          kubectl -n alexandria describe pods > logs/describe.txt 2>&1 || true
+          for p in $(kubectl -n alexandria get pods -o name); do
+            kubectl -n alexandria logs "$p" --all-containers --tail=500 > "logs/$(basename "$p").log" 2>&1 || true
+            kubectl -n alexandria logs "$p" --previous --tail=300 > "logs/$(basename "$p").previous.log" 2>&1 || rm -f "logs/$(basename "$p").previous.log"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: kind-logs
+          path: logs/
+          retention-days: 7

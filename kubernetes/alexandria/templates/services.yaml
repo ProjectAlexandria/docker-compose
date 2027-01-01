@@ -1,0 +1,79 @@
+{{- range $name, $svc := .Values.services }}
+{{- $d := $.Values.serviceDefaults }}
+{{- $img := dict "repository" (printf "ghcr.io/projectalexandria/%s" $name) "tag" ($svc.image.tag | default "main") "digest" ($svc.image.digest | default "") }}
+{{- if $svc.image.repository }}{{ $_ := set $img "repository" $svc.image.repository }}{{ end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "alexandria.labels" (dict "name" $name "root" $) | nindent 4 }}
+spec:
+  replicas: {{ $svc.replicas | default $d.replicas }}
+  selector:
+    matchLabels: {{- include "alexandria.selector" (dict "name" $name "root" $) | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "alexandria.labels" (dict "name" $name "root" $) | nindent 8 }}
+    spec:
+      {{- include "alexandria.podSecurity" (dict "root" $) | nindent 6 }}
+      initContainers:
+        {{- include "alexandria.waitForConfigServer" (dict "image" (include "alexandria.image" $img)) | nindent 8 }}
+      containers:
+        - name: {{ $name }}
+          image: {{ include "alexandria.image" $img }}
+          {{- if (hasKey $svc "http" | ternary $svc.http $d.http) }}
+          ports: [{name: http, containerPort: 8080}]
+          {{- end }}
+          env:
+            {{- include "alexandria.springEnv" $ | nindent 12 }}
+          {{- include "alexandria.containerSecurity" (dict) | nindent 10 }}
+          {{- if (hasKey $svc "http" | ternary $svc.http $d.http) }}
+          startupProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 5
+            failureThreshold: 90
+          livenessProbe:
+            httpGet: {path: /actuator/health/liveness, port: http}
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          readinessProbe:
+            httpGet: {path: /actuator/health/readiness, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          {{- else }}
+          # No HTTP server: this is an external-task worker. Process-level check only.
+          livenessProbe:
+            exec: {command: [sh, -c, "kill -0 1"]}
+            periodSeconds: 30
+          readinessProbe:
+            exec: {command: [sh, -c, "kill -0 1"]}
+            periodSeconds: 10
+          {{- end }}
+          resources: {{- toYaml ($svc.resources | default $d.resources) | nindent 12 }}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            {{- if $svc.alexandriadata }}
+            - {name: alexandriadata, mountPath: /alexandriadata}
+            {{- end }}
+            {{- if $svc.projects }}
+            - {name: projects, mountPath: /projects, readOnly: true}
+            {{- end }}
+      volumes:
+        - {name: tmp, emptyDir: {}}
+        {{- if $svc.alexandriadata }}
+        - name: alexandriadata
+          persistentVolumeClaim: {claimName: {{ include "alexandria.dataVolumeName" $ }}}
+        {{- end }}
+        {{- if $svc.projects }}
+        - name: projects
+          {{- if $.Values.persistence.projects.existingClaim }}
+          persistentVolumeClaim: {claimName: {{ $.Values.persistence.projects.existingClaim }}, readOnly: true}
+          {{- else if $.Values.persistence.projects.hostPath }}
+          hostPath: {path: {{ $.Values.persistence.projects.hostPath | quote }}, type: Directory}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- end }}
+{{- end }}

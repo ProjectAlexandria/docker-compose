@@ -1,0 +1,120 @@
+# Project Alexandria Helm chart. One release per namespace: service names (db, config-server,
+# workflow-engine, ...) are fixed because config-server's default configs reference them.
+
+# REQUIRED. Name of an existing Secret with the keys postgres-password, grafana-admin-password
+# and sftp-password. The chart never creates or ships passwords.
+existingSecret: ""
+
+imagePullSecrets: []
+
+# Alexandria images: tag + digest. Refresh digests with kubernetes/scripts/pin-digests.sh.
+# ---- config-server / engine / services: digest: "sha256:..." ----
+
+networkPolicy:
+  enabled: true
+  # Egress CIDR allowed on 443 for the initiators that talk to GitHub/GitLab.
+  internetEgressCidr: 0.0.0.0/0
+  # Carved out of internetEgressCidr: private ranges and the cloud metadata endpoint.
+  internetEgressExcept: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.169.254/32]
+  # Labels of the namespace where the ingress controller runs.
+  ingressControllerNamespaceLabels:
+    kubernetes.io/metadata.name: traefik
+
+ingress:
+  enabled: true
+  className: traefik
+  host: ""            # empty = match any host
+  annotations: {}
+  tls: []             # e.g. [{secretName: alexandria-tls, hosts: [alexandria.example.org]}]
+
+persistence:
+  config:
+    size: 1Gi
+    storageClassName: ""
+    accessMode: ReadWriteOnce
+  alexandriadata:
+    size: 20Gi
+    storageClassName: ""
+    accessMode: ReadWriteMany   # use ReadWriteOnce on a single-node cluster (kind)
+    existingClaim: ""
+  grafana:
+    size: 1Gi
+    storageClassName: ""
+    accessMode: ReadWriteOnce
+  # Read-only /projects for filesystem-initiator. Off = emptyDir.
+  projects:
+    enabled: false
+    existingClaim: ""
+    hostPath: ""
+
+# User/group ids for the non-root pods.
+podSecurity:
+  runAsUser: 10001
+  fsGroup: 10001
+
+postgres:
+  image: {repository: postgres, tag: "14.25"}
+  storage: {size: 5Gi, storageClassName: ""}
+  service: {type: ClusterIP}    # NodePort / LoadBalancer optional
+  # Each Spring app opens a connection pool; the default of 100 is exhausted by 11 apps.
+  maxConnections: 300
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {memory: 1Gi}
+
+grafana:
+  image: {repository: grafana/grafana, tag: "13.4.1"}
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 512Mi}
+
+sftp:
+  image: {repository: lscr.io/linuxserver/openssh-server, tag: "10.3_p1-r2-ls249"}
+  service: {type: ClusterIP}
+  networkPolicy:
+    # Who may reach port 2222. Default: any pod in any namespace (uploads come from users
+    # via port-forward, NodePort or LoadBalancer). Narrow it with podSelector, namespaceSelector or ipBlock entries.
+    from:
+      - podSelector: {}
+        namespaceSelector: {}
+  # Tracked exception (D12): the linuxserver image starts as root (s6). Capabilities are
+  # dropped to the minimum it needs. See kubernetes/README.md.
+  resources:
+    requests: {cpu: 20m, memory: 64Mi}
+    limits: {memory: 256Mi}
+
+configServer:
+  image: {repository: ghcr.io/projectalexandria/config-server, tag: main, digest: "sha256:f89008dff0e31663ceb90b4792ed8cf58f3352223be3cc4732fe0ab5339eb26a"}
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 512Mi}
+
+workflowEngine:
+  image: {repository: ghcr.io/fabcelhaft/operaton-config-server-ready, tag: main, digest: "sha256:4642f1ed7dcf722d805a6185ae68ce29ad6a400a132101379f686eff4666140a"}
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {memory: 1Gi}
+
+jvmOptions: "-XX:MaxRAMPercentage=75"
+
+# Defaults for every entry of `services`.
+serviceDefaults:
+  replicas: 1
+  # The services are Camunda external-task workers without an HTTP server (no /actuator port).
+  # Set http: true per service if one serves actuator on 8080.
+  http: false
+  resources:
+    requests: {cpu: 100m, memory: 384Mi}
+    limits: {memory: 768Mi}
+
+services:
+  filesystem-initiator: {image: {tag: main, digest: "sha256:9cc232c39273bb87a1ba09567296d5fdf1faded0561069562a06a49724135af9"}, alexandriadata: true, projects: true}
+  github-initiator: {image: {tag: main, digest: "sha256:56f67923e4c42f254c8f457fd48806be8f0fb3e90fbeb5a21af40a91f29d4e84"}, alexandriadata: true}
+  gitlab-initiator: {image: {tag: main, digest: "sha256:92b45b5e0725b5f5dc9f8a24bc307ae5e2a3ae6b9127d0a04760cfe13518c28f"}, alexandriadata: true}
+  module-identification: {image: {tag: main, digest: "sha256:eac991ee8d6cd131219ec41fd23fe56c2e546cc8926048329d066b44c58069e4"}, alexandriadata: true}
+  dockerfile-analyzer: {image: {tag: main, digest: "sha256:57f3192bb09193025da06b74079b43d0fcad61fbe11b4cd0fd69850caa313bc5"}, alexandriadata: true}
+  maven-analyzer: {image: {tag: main, digest: "sha256:a91964d35141c6e6a0df93609a3485a185326a3bfe8281a23674985bd3d0b9f4"}, alexandriadata: true, replicas: 2}
+  maven-license: {image: {tag: main, digest: "sha256:c067cdf607e9f88205ff7f563507879f77d5371edd63da6d6cc8c931dbad33db"}}
+  npm-analyzer: {image: {tag: main, digest: "sha256:bc109ddf4fc0e1afe1f493745d9fdc0a63b750580f8c7da836d85c94d84ef957"}, alexandriadata: true, replicas: 1}
+  npm-license: {image: {tag: main, digest: "sha256:aea434ef9a5f393669be1b39c8f93a85016f820d8f0ac32519a0fefc3cc54044"}, alexandriadata: true, replicas: 2}
+  cleanup: {image: {tag: main, digest: "sha256:a5491a4ca39f4e55ac79435108dbe3aab98d52720e5bc1d687cb08b912e405c0"}, alexandriadata: true}

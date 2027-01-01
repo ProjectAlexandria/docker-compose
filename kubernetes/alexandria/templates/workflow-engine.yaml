@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: workflow-engine
+  labels: {{- include "alexandria.labels" (dict "name" "workflow-engine" "root" .) | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "alexandria.selector" (dict "name" "workflow-engine" "root" .) | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "alexandria.labels" (dict "name" "workflow-engine" "root" .) | nindent 8 }}
+    spec:
+      {{- include "alexandria.podSecurity" (dict "root" .) | nindent 6 }}
+      initContainers:
+        {{- include "alexandria.waitForConfigServer" (dict "image" (include "alexandria.image" .Values.workflowEngine.image)) | nindent 8 }}
+      containers:
+        - name: workflow-engine
+          image: {{ include "alexandria.image" .Values.workflowEngine.image }}
+          ports: [{name: http, containerPort: 8080}]
+          env:
+            {{- include "alexandria.springEnv" . | nindent 12 }}
+          {{- include "alexandria.containerSecurity" (dict) | nindent 10 }}
+          startupProbe:
+            httpGet: {path: /engine-rest/engine, port: http}
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet: {path: /engine-rest/engine, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /engine-rest/engine, port: http}
+            periodSeconds: 20
+            failureThreshold: 6
+          resources: {{- toYaml .Values.workflowEngine.resources | nindent 12 }}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: tmp, emptyDir: {}}

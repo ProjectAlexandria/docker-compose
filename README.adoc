@@ -14,6 +14,10 @@ docker compose ps
 Full instructions (prerequisites, `.env` variables, ports, verification, Grafana, configuration of sources):
 https://github.com/ProjectAlexandria/monorepo-workspace/tree/main/docs/run-guide.md[run guide]. System overview: https://github.com/ProjectAlexandria/monorepo-workspace/tree/main/docs/architecture.md[architecture].
 
+== Kubernetes
+
+A Helm chart for the same stack lives in `kubernetes/` (tested on kind with Traefik v3). It runs side by side with Docker Compose; compose is unchanged. Run guide: link:kubernetes/README.md[kubernetes/README.md]; design decisions: link:kubernetes/DECISIONS.md[kubernetes/DECISIONS.md].
+
 == Files
 
 * `docker-compose.yml`: all services and volumes (`config`, `db`, `alexandriadata`, `grafana_data`)

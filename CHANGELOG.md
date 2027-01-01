@@ -11,4 +11,5 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `.env` renamed to `.env.example` (`.env` is git-ignored); `filesystem-initiator` mount uses `PROJECTS_PATH` instead of a hard-coded Windows path (FAB-215).
 
 ### Added
+- Helm chart `kubernetes/alexandria/` with kind smoke-test CI, run guide (`kubernetes/README.md`) and decision log (`kubernetes/DECISIONS.md`); runs side by side with compose (FAB-226).
 - README with purpose, topic, configuration, build/run and tests (FAB-216).

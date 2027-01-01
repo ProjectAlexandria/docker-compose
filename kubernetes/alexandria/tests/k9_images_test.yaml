@@ -1,0 +1,28 @@
+# K9: pinned images, infrastructure versions same as compose (FAB-215).
+suite: K9 images
+templates: [postgres.yaml, grafana.yaml, sftp.yaml, services.yaml, config-server.yaml, workflow-engine.yaml]
+values: [../ci-secret.values.yaml]
+tests:
+  - it: postgres 14.25
+    template: postgres.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].image", value: "postgres:14.25"}
+  - it: grafana 13.4.1
+    template: grafana.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].image", value: "grafana/grafana:13.4.1"}
+  - it: sftp 10.3_p1-r2-ls249
+    template: sftp.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].image", value: "lscr.io/linuxserver/openssh-server:10.3_p1-r2-ls249"}
+  - it: alexandria images are pinned by digest
+    template: services.yaml
+    documentSelector: {path: metadata.name, value: cleanup}
+    asserts:
+      - matchRegex: {path: "spec.template.spec.containers[0].image", pattern: '^ghcr.io/projectalexandria/cleanup:main@sha256:[0-9a-f]{64}$'}
+  - it: config-server and engine are pinned by digest
+    asserts:
+      - matchRegex: {path: "spec.template.spec.containers[0].image", pattern: '@sha256:[0-9a-f]{64}$'}
+        template: config-server.yaml
+      - matchRegex: {path: "spec.template.spec.containers[0].image", pattern: '@sha256:[0-9a-f]{64}$'}
+        template: workflow-engine.yaml

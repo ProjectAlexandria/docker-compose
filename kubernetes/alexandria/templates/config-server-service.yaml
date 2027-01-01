@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: config-server
+  labels: {{- include "alexandria.labels" (dict "name" "config-server" "root" .) | nindent 4 }}
+spec:
+  selector: {{- include "alexandria.selector" (dict "name" "config-server" "root" .) | nindent 4 }}
+  ports: [{name: http, port: 8080, targetPort: http}]

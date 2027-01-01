@@ -1,0 +1,80 @@
+# K8: probes and resources on every workload.
+suite: K8 probes and resources
+templates: [postgres.yaml, grafana.yaml, config-server.yaml, workflow-engine.yaml, services.yaml, sftp.yaml]
+values: [../ci-secret.values.yaml]
+tests:
+  - it: spring services with http enabled have actuator probes and memory limits
+    set: {services.maven-license.http: true}
+    template: services.yaml
+    documentSelector: {path: metadata.name, value: maven-license}
+    asserts:
+      - exists: {path: "spec.template.spec.containers[0].startupProbe.tcpSocket"}
+      - equal: {path: "spec.template.spec.containers[0].livenessProbe.httpGet.path", value: /actuator/health/liveness}
+      - equal: {path: "spec.template.spec.containers[0].readinessProbe.httpGet.path", value: /actuator/health/readiness}
+      - exists: {path: "spec.template.spec.containers[0].resources.limits.memory"}
+      - exists: {path: "spec.template.spec.containers[0].resources.requests.cpu"}
+      - notExists: {path: "spec.template.spec.containers[0].resources.limits.cpu"}
+  - it: JVM uses MaxRAMPercentage and not UseContainerSupport off
+    template: services.yaml
+    documentSelector: {path: metadata.name, value: maven-license}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: JAVA_TOOL_OPTIONS, value: "-XX:MaxRAMPercentage=75"}
+  - it: postgres uses pg_isready
+    template: postgres.yaml
+    asserts:
+      - contains: {path: "spec.template.spec.containers[0].readinessProbe.exec.command", content: pg_isready}
+      - exists: {path: "spec.template.spec.containers[0].resources.limits.memory"}
+  - it: grafana uses /api/health
+    template: grafana.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].readinessProbe.httpGet.path", value: /grafana/api/health}
+      - exists: {path: "spec.template.spec.containers[0].resources.limits.memory"}
+  - it: engine uses /engine-rest/engine
+    template: workflow-engine.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].readinessProbe.httpGet.path", value: /engine-rest/engine}
+      - exists: {path: "spec.template.spec.containers[0].resources.limits.memory"}
+  - it: config-server has probes and resources
+    template: config-server.yaml
+    asserts:
+      - exists: {path: "spec.template.spec.containers[0].readinessProbe"}
+      - exists: {path: "spec.template.spec.containers[0].resources.limits.memory"}
+  - it: sftp uses a tcp probe
+    template: sftp.yaml
+    asserts:
+      - exists: {path: "spec.template.spec.containers[0].readinessProbe.tcpSocket"}
+      - exists: {path: "spec.template.spec.containers[0].resources.limits.memory"}
+  - it: postgres allows enough connections for 11 spring apps (smoke finding, default 100 is exhausted)
+    template: postgres.yaml
+    asserts:
+      - contains: {path: "spec.template.spec.containers[0].args", content: "max_connections=300"}
+  - it: spring service probes tolerate a loaded runner
+    set: {services.cleanup.http: true}
+    template: services.yaml
+    documentSelector: {path: metadata.name, value: cleanup}
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].livenessProbe.timeoutSeconds", value: 5}
+      - equal: {path: "spec.template.spec.containers[0].readinessProbe.timeoutSeconds", value: 5}
+  - it: services without an http server (the default, they are external-task workers) use a process probe
+    template: services.yaml
+    documentSelector: {path: metadata.name, value: cleanup}
+    asserts:
+      - exists: {path: "spec.template.spec.containers[0].livenessProbe.exec"}
+      - exists: {path: "spec.template.spec.containers[0].readinessProbe.exec"}
+      - notExists: {path: "spec.template.spec.containers[0].livenessProbe.httpGet"}
+      - exists: {path: "spec.template.spec.containers[0].resources.limits.memory"}
+  - it: spring services wait for config-server before starting (fail-fast exit 1 restarts seen in smoke)
+    template: services.yaml
+    documentSelector: {path: metadata.name, value: cleanup}
+    asserts:
+      - equal: {path: "spec.template.spec.initContainers[0].name", value: wait-for-config-server}
+      - matchRegex: {path: "spec.template.spec.initContainers[0].args[0]", pattern: "config-server/8080"}
+      - equal: {path: "spec.template.spec.initContainers[0].securityContext.allowPrivilegeEscalation", value: false}
+      - equal: {path: "spec.template.spec.initContainers[0].securityContext.readOnlyRootFilesystem", value: true}
+      - exists: {path: "spec.template.spec.initContainers[0].resources.limits.memory"}
+  - it: the workflow engine waits for config-server too
+    template: workflow-engine.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.initContainers[0].name", value: wait-for-config-server}
