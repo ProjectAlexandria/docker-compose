@@ -13,7 +13,7 @@ stop() { kill "$PF" 2>/dev/null; wait "$PF" 2>/dev/null; }
 # Ingress routes through Traefik
 pf traefik traefik 18080 80 || { echo "no traefik port-forward"; fail=1; }
 for p in /operaton/app/ /engine-rest/engine /grafana/api/health; do
-  check curl -fsS -o /dev/null --max-time 20 -L "http://127.0.0.1:18080$p"
+  check curl -fsS -o /dev/null --max-time 20 --retry 18 --retry-delay 10 --retry-all-errors -L "http://127.0.0.1:18080$p"
 done
 stop
 
@@ -24,8 +24,8 @@ for s in $(kubectl -n "$NS" get deploy -l app.kubernetes.io/part-of=alexandria -
   case "$s" in grafana|sftp|workflow-engine|config-server) continue;; esac
   # Process probes mark the pod Ready at once, so wait for the app to log "Started" (slow on a small runner).
   ok=0
-  for _ in $(seq 1 60); do
-    if kubectl -n "$NS" logs "deploy/$s" --tail=5000 2>/dev/null | grep -q ' Started '; then ok=1; break; fi
+  for _ in $(seq 1 120); do
+    if kubectl -n "$NS" logs "deploy/$s" -c "$s" --tail=5000 2>/dev/null | grep -q ' Started '; then ok=1; break; fi
     sleep 5
   done
   if [ "$ok" = 1 ]; then echo "OK   $s logged Started"; else echo "FAIL $s never logged Started"; fail=1; fi
