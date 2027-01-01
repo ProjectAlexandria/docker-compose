@@ -1,6 +1,6 @@
-# Alexandria on Kubernetes (draft run guide)
+# Alexandria on Kubernetes (run guide)
 
-Helm chart `kubernetes/alexandria/` deploys everything `docker-compose.yml` deploys. Compose is unchanged; both run side by side. Tested target: **kind** with Traefik v3 (see CI). Draft; the Technical Writer polishes it.
+Helm chart `kubernetes/alexandria/` deploys everything `docker-compose.yml` deploys. Compose is unchanged; both run side by side. Tested target: **kind** with Traefik v3 (see CI). Key design choices are in [DECISIONS.md](DECISIONS.md).
 
 ## Prerequisites
 kind, Helm 3, kubectl, Docker. Use one release per namespace (service names like `db` and `config-server` are fixed because config-server's default configs reference them).
@@ -41,6 +41,10 @@ kubectl -n alexandria port-forward svc/db 5432:5432     # Postgres
 kubectl -n alexandria port-forward svc/sftp 2222:2222   # SFTP
 ```
 
+Expected: the three `curl` calls return HTTP 200 and `smoke.sh` ends without errors. Nothing is exposed outside the cluster except through the port-forward you start.
+
+**TLS:** set `ingress.tls` to e.g. `[{secretName: alexandria-tls, hosts: [alexandria.example.org]}]` and create that Secret (or let cert-manager create it via `ingress.annotations`). Off by default, like compose. TLS is untested (see below).
+
 ## 5. Uninstall
 ```bash
 helm uninstall alexandria -n alexandria
@@ -77,4 +81,6 @@ Startup order: services and the engine have an init container that waits for con
 - They start slowly on a small runner (up to about 75 s). The earlier cold-start restarts were caused by starting before config-server was reachable and are fixed by the init container. Postgres runs with `max_connections=300` (`postgres.maxConnections`), because the default 100 is exhausted by 11 apps.
 
 ## Not tested
+These are not verified and may need adjustment:
+
 A real or multi-node cluster, RWX storage classes, LoadBalancer/NodePort, TLS and cert-manager, ingress controllers other than Traefik v3, real GitHub/GitLab scanning (needs tokens), sizing under load, NetworkPolicy enforcement on CNIs other than kind's default.
