@@ -83,16 +83,19 @@ jobs:
           kubectl create namespace alexandria
           kubectl -n alexandria create secret generic alexandria-secrets \
             --from-literal=postgres-password="$(openssl rand -hex 16)" \
-            --from-literal=grafana-admin-password="$(openssl rand -hex 16)" \
-            --from-literal=sftp-password="$(openssl rand -hex 16)"
+            --from-literal=grafana-admin-password="$(openssl rand -hex 16)"
+      - name: Generate an SFTP key pair (private key stays on the runner)
+        run: |
+          ssh-keygen -q -t ed25519 -N '' -C ci-smoke -f "$RUNNER_TEMP/sftp_key"
       - name: Install chart
         run: |
-          helm install alexandria "$CHART" --namespace alexandria -f kubernetes/ci-values.yaml
+          helm install alexandria "$CHART" --namespace alexandria -f kubernetes/ci-values.yaml \
+            --set "sftp.authorizedKeys[0]=$(cut -d' ' -f1,2 "$RUNNER_TEMP/sftp_key.pub")"
       - name: Wait for all pods Ready
         run: |
           kubectl -n alexandria wait --for=condition=Ready pod --all --timeout=15m
       - name: Smoke checks
-        run: kubernetes/scripts/smoke.sh
+        run: SFTP_KEY="$RUNNER_TEMP/sftp_key" kubernetes/scripts/smoke.sh
       - name: Collect logs
         if: always()
         run: |

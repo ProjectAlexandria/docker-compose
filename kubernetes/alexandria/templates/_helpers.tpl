@@ -1,5 +1,5 @@
 {{- define "alexandria.secretName" -}}
-{{- required "existingSecret is required: create a Secret with keys postgres-password, grafana-admin-password, sftp-password (see kubernetes/README.md)" .Values.existingSecret -}}
+{{- required "existingSecret is required: create a Secret with keys postgres-password and grafana-admin-password (see kubernetes/README.md)" .Values.existingSecret -}}
 {{- end -}}
 
 {{/* image reference: repo:tag[@digest] */}}
@@ -67,4 +67,11 @@ securityContext:
   resources:
     requests: {cpu: 5m, memory: 16Mi}
     limits: {memory: 64Mi}
+{{- end -}}
+
+{{/* SFTPGo user import: key auth only. Fails when no public key is given. */}}
+{{- define "alexandria.sftpUsers" -}}
+{{- $keys := .Values.sftp.authorizedKeys -}}
+{{- if not $keys }}{{ fail "sftp.authorizedKeys is required: at least one SSH public key (e.g. the contents of id_ed25519.pub)" }}{{ end -}}
+{{- dict "users" (list (dict "username" "alexandria" "status" 1 "home_dir" "/alexandriadata" "permissions" (dict "/" (list "*")) "public_keys" $keys)) | toJson -}}
 {{- end -}}

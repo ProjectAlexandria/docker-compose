@@ -5,6 +5,7 @@ persistence:
     accessMode: ReadWriteOnce   # kind has no RWX storage class
     size: 1Gi
   config: {size: 256Mi}
+  sftpState: {size: 64Mi}
   grafana: {size: 256Mi}
 postgres:
   storage: {size: 1Gi}
