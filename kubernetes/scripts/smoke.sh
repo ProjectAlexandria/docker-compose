@@ -29,9 +29,6 @@ for s in $(kubectl -n "$NS" get deploy -l app.kubernetes.io/part-of=alexandria -
     sleep 5
   done
   if [ "$ok" = 1 ]; then echo "OK   $s logged Started"; else echo "FAIL $s never logged Started"; fail=1; fi
-  # Informational: the services run Hibernate ddl-auto=update against one shared DB at the same time,
-  # so an occasional restart during a cold start is expected.
-  echo "INFO $s restarts: $(kubectl -n "$NS" get pods -l "app.kubernetes.io/name=$s" -o jsonpath='{.items[*].status.containerStatuses[*].restartCount}')"
   if kubectl -n "$NS" get svc "$s" >/dev/null 2>&1; then
     pf "$NS" "$s" 18081 8080 && check curl -fsS --max-time 20 "http://127.0.0.1:18081/actuator/health"; echo; stop
   fi
@@ -44,6 +41,10 @@ body="$(curl -fsS --max-time 20 http://127.0.0.1:18082/alexandria-cleanup/config
 if grep -q '"password":"example"' <<<"$body"; then echo "FAIL config-server serves the plaintext example DB password"; fail=1
 else echo "OK   config-server serves no plaintext DB password"; fi
 stop
+
+# No container in the release may have restarted: the init containers order the startup, so a restart is a real failure.
+restarts="$(kubectl -n "$NS" get pods -o jsonpath='{range .items[*]}{.metadata.name}{" "}{range .status.containerStatuses[*]}{.restartCount}{" "}{end}{"\n"}{end}')"
+if awk '{for(i=2;i<=NF;i++) if ($i>0) bad=1} END{exit !bad}' <<<"$restarts"; then echo "FAIL restarts detected:"; echo "$restarts"; fail=1; else echo "OK   no container restarts"; fi
 
 # Postgres and SFTP
 check kubectl -n "$NS" exec db-0 -- pg_isready -U postgres

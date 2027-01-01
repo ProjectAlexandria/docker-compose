@@ -12,6 +12,8 @@ spec:
       labels: {{- include "alexandria.labels" (dict "name" "workflow-engine" "root" .) | nindent 8 }}
     spec:
       {{- include "alexandria.podSecurity" (dict "root" .) | nindent 6 }}
+      initContainers:
+        {{- include "alexandria.waitForConfigServer" (dict "image" (include "alexandria.image" .Values.workflowEngine.image)) | nindent 8 }}
       containers:
         - name: workflow-engine
           image: {{ include "alexandria.image" .Values.workflowEngine.image }}

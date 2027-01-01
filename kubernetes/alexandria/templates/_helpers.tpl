@@ -51,3 +51,20 @@ securityContext:
 {{- define "alexandria.dataVolumeName" -}}
 {{ .Values.persistence.alexandriadata.existingClaim | default "alexandriadata" }}
 {{- end -}}
+
+{{/* Ordering: the apps fail fast (exit 1) when config-server is not reachable at start. Needs bash (/dev/tcp). */}}
+{{- define "alexandria.waitForConfigServer" -}}
+- name: wait-for-config-server
+  image: {{ .image }}
+  command: [bash, -c]
+  args:
+    - 'until (exec 3<>/dev/tcp/config-server/8080) 2>/dev/null; do echo waiting for config-server; sleep 3; done'
+  securityContext:
+    allowPrivilegeEscalation: false
+    privileged: false
+    readOnlyRootFilesystem: true
+    capabilities: {drop: [ALL]}
+  resources:
+    requests: {cpu: 5m, memory: 16Mi}
+    limits: {memory: 64Mi}
+{{- end -}}
