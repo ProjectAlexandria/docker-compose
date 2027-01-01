@@ -9,8 +9,8 @@ kind, Helm 3, kubectl, Docker. Use one release per namespace (service names like
 ```bash
 kind create cluster --config kubernetes/kind/kind-config.yaml
 helm repo add traefik https://traefik.github.io/charts
-helm install traefik traefik/traefik -n traefik --create-namespace \
-  --set image.tag=v3.8.3 --set ingressClass.name=traefik --set service.type=ClusterIP --wait
+helm install traefik traefik/traefik --version 43.4.0 -n traefik --create-namespace \
+  --set image.tag=v3.8.3 --set ingressClass.name=traefik --set service.spec.type=ClusterIP --wait
 ```
 
 ## 2. Create the Secret (no defaults are shipped)
