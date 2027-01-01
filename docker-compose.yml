@@ -13,7 +13,6 @@ services:
       - "traefik.http.routers.api.entrypoints=web"
     environment:
       - TRAEFIK_API=true
-      - TRAEFIK_PILOT_DASHBOARD=false
       - TRAEFIK_GLOBAL_CHECKNEWVERSION=false
       - TRAEFIK_GLOBAL_SENDANONYMOUSUSAGE=false
       - "TRAEFIK_PROVIDERS_DOCKER_CONSTRAINTS=Label(`service`, `${TRAEFIK_INDENT}`)"
@@ -23,18 +22,18 @@ services:
       - TRAEFIK_ENTRYPOINTS_SFTP_ADDRESS=:2222
     ports:
       - ${HTTP_PORT}:8080
-      - ${POSTGRES_PORT}:5432
+      - ${POSTGRES_BIND:-127.0.0.1}:${POSTGRES_PORT}:5432
       - ${SSH_PORT}:2222
   grafana:
-    image: grafana/grafana:main
+    image: grafana/grafana:${GRAFANA_VERSION}
     restart: unless-stopped
     volumes:
           - "./docker-compose/grafana/provisioning/:/etc/grafana/provisioning/:ro"
           - "grafana_data:/var/lib/grafana"
     environment: 
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?copy .env.example to .env}
       GF_USERS_ALLOW_SIGN_UP: "false"
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?copy .env.example to .env}"
       GF_SERVER_ROOT_URL: "%(protocol)s://%(domain)s:%(http_port)s/grafana"
     user: "104"
     labels:
@@ -48,13 +47,13 @@ services:
       - db
       - loadbalancer
   sftp:
-    image: lscr.io/linuxserver/openssh-server
+    image: lscr.io/linuxserver/openssh-server:${SFTP_VERSION}
     restart: unless-stopped
     environment:
       - PASSWORD_ACCESS=true
       - SUDO_ACCESS=false
       - USER_NAME=alexandria
-      - USER_PASSWORD=${SFTP_PASSWORD}
+      - USER_PASSWORD=${SFTP_PASSWORD:?copy .env.example to .env}
     volumes:
       - "alexandriadata:/alexandriadata"
     labels:
@@ -65,11 +64,11 @@ services:
       - traefik.tcp.routers.sftp.service=sftp
       - traefik.tcp.services.sftp.loadbalancer.server.port=2222
   db:
-    image: postgres:14.0
+    image: postgres:${POSTGRES_VERSION}
     restart: unless-stopped
     # command: postgres -c 'max_connections=100'
     environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
     volumes:
       - "db:/var/lib/postgresql/data"
     labels:
@@ -108,7 +107,7 @@ services:
       SPRING_PROFILES_ACTIVE: config-server
     volumes:
       - "alexandriadata:/alexandriadata"
-      - "C:/Users/info/git/projectAlexandria:/projects:ro"
+      - "${PROJECTS_PATH:-./projects}:/projects:ro"
     depends_on:
       - config-server
       - db
