@@ -14,6 +14,8 @@ networkPolicy:
   enabled: true
   # Egress CIDR allowed on 443 for the initiators that talk to GitHub/GitLab.
   internetEgressCidr: 0.0.0.0/0
+  # Carved out of internetEgressCidr: private ranges and the cloud metadata endpoint.
+  internetEgressExcept: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.169.254/32]
   # Labels of the namespace where the ingress controller runs.
   ingressControllerNamespaceLabels:
     kubernetes.io/metadata.name: traefik
@@ -69,6 +71,12 @@ grafana:
 sftp:
   image: {repository: lscr.io/linuxserver/openssh-server, tag: "10.3_p1-r2-ls249"}
   service: {type: ClusterIP}
+  networkPolicy:
+    # Who may reach port 2222. Default: any pod in any namespace (uploads come from users
+    # via port-forward, NodePort or LoadBalancer). Narrow it with podSelector, namespaceSelector or ipBlock entries.
+    from:
+      - podSelector: {}
+        namespaceSelector: {}
   # Tracked exception (D12): the linuxserver image starts as root (s6). Capabilities are
   # dropped to the minimum it needs. See kubernetes/README.md.
   resources:

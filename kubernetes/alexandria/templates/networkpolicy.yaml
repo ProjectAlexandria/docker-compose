@@ -72,6 +72,23 @@ spec:
       - {key: app.kubernetes.io/name, operator: In, values: [github-initiator, gitlab-initiator]}
   policyTypes: [Egress]
   egress:
-    - to: [{ipBlock: {cidr: {{ .Values.networkPolicy.internetEgressCidr }}}}]
+    - to:
+        - ipBlock:
+            cidr: {{ .Values.networkPolicy.internetEgressCidr }}
+            {{- with .Values.networkPolicy.internetEgressExcept }}
+            except: {{- toYaml . | nindent 14 }}
+            {{- end }}
       ports: [{port: 443, protocol: TCP}]
+---
+# SFTP is how users upload; allow it from the configured sources (default: any pod in any namespace).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: allow-sftp}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: sftp}
+  policyTypes: [Ingress]
+  ingress:
+    - from: {{- toYaml .Values.sftp.networkPolicy.from | nindent 8 }}
+      ports: [{port: 2222, protocol: TCP}]
 {{- end }}

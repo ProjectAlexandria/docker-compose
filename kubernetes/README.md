@@ -2,6 +2,8 @@
 
 Helm chart `kubernetes/alexandria/` deploys everything `docker-compose.yml` deploys. Compose is unchanged; both run side by side. Tested target: **kind** with Traefik v3 (see CI). Key design choices are in [DECISIONS.md](DECISIONS.md).
 
+> **Security warning: no authentication on the engine.** `/engine-rest`, `/operaton` and `/camunda` have no auth. Do not expose the Ingress to untrusted networks (keep it on a private network or behind an authenticating proxy). Authentication is tracked in FAB-243.
+
 ## Prerequisites
 kind, Helm 3, kubectl, Docker. Use one release per namespace (service names like `db` and `config-server` are fixed because config-server's default configs reference them).
 
@@ -71,6 +73,8 @@ kind delete cluster --name alexandria
 | `postgres.service.type`, `sftp.service.type` | `ClusterIP` | `NodePort` / `LoadBalancer` to publish |
 | `services.<name>.replicas` | `1` (maven-analyzer and npm-license: `2`) | Replica count per service |
 | `services.<name>.http` | `false` | **Probes.** The 10 services are external-task workers without an HTTP server (no `/actuator` on 8080), so they use a process probe. Set `true` only for a service that serves actuator: it then gets `/actuator/health/liveness` and `/readiness` probes and a Service |
+| `sftp.networkPolicy.from` | any pod in any namespace | Sources allowed to reach SFTP port 2222 (`podSelector`, `namespaceSelector` or `ipBlock` entries) |
+| `networkPolicy.internetEgressExcept` | RFC1918 ranges and `169.254.169.254/32` | Excluded from the 443 internet egress of github/gitlab-initiator |
 | `networkPolicy.enabled` | `true` | Default-deny plus minimal allows; only github/gitlab-initiator may reach the internet on 443 |
 | `jvmOptions` | `-XX:MaxRAMPercentage=75` | JVM flags for all Java pods |
 
