@@ -1,0 +1,52 @@
+name: compose-sftp
+
+on:
+  pull_request:
+    paths: ["docker-compose.yml", ".env.example", ".github/workflows/compose-sftp.yml"]
+  push:
+    branches: [main]
+    paths: ["docker-compose.yml", ".env.example", ".github/workflows/compose-sftp.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compose-sftp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sftp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start sftp-init and sftp with a throwaway key
+        run: |
+          ssh-keygen -q -t ed25519 -N '' -C ci-smoke -f "$RUNNER_TEMP/sftp_key"
+          echo "SFTP_PUBLIC_KEY=$(cut -d' ' -f1,2 "$RUNNER_TEMP/sftp_key.pub")" >> "$GITHUB_ENV"
+          echo "COMPOSE=docker compose --env-file .env.example" >> "$GITHUB_ENV"
+      - name: Up
+        run: |
+          $COMPOSE up -d sftp
+          for i in $(seq 1 30); do
+            [ "$($COMPOSE ps --status running -q sftp | wc -l)" = 1 ] && break; sleep 2
+          done
+          $COMPOSE ps -a
+      - name: Non-root, key upload works, password login refused
+        run: |
+          set -euo pipefail
+          cid=$($COMPOSE ps -q sftp)
+          [ "$(docker exec "$cid" id -u)" != 0 ] || { echo "FAIL sftp runs as root"; exit 1; }
+          ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$cid")
+          SSHO=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10)
+          for i in $(seq 1 15); do (echo > /dev/tcp/$ip/2222) 2>/dev/null && break; sleep 2; done
+          echo "smoke $(date +%s)" > "$RUNNER_TEMP/up.txt"
+          printf 'put %s up.txt\nls\n' "$RUNNER_TEMP/up.txt" | sftp -P 2222 "${SSHO[@]}" -i "$RUNNER_TEMP/sftp_key" -b - alexandria@"$ip"
+          docker exec "$cid" test -s /alexandriadata/up.txt
+          if ssh -p 2222 "${SSHO[@]}" -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive alexandria@"$ip" true 2>/dev/null
+          then echo "FAIL password login accepted"; exit 1; else echo "OK password login refused"; fi
+      - name: Logs
+        if: always()
+        run: $COMPOSE logs sftp-init sftp
