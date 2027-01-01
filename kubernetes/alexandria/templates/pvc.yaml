@@ -1,0 +1,21 @@
+{{- define "alexandria.pvc" -}}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .name }}
+  labels: {{- include "alexandria.labels" (dict "name" .name "root" .root) | nindent 4 }}
+  annotations: {"helm.sh/resource-policy": keep}
+spec:
+  accessModes: [{{ .cfg.accessMode }}]
+  {{- with .cfg.storageClassName }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources: {requests: {storage: {{ .cfg.size }}}}
+{{- end }}
+{{ include "alexandria.pvc" (dict "name" "config" "cfg" .Values.persistence.config "root" .) }}
+---
+{{ include "alexandria.pvc" (dict "name" "grafana-data" "cfg" .Values.persistence.grafana "root" .) }}
+{{- if not .Values.persistence.alexandriadata.existingClaim }}
+---
+{{ include "alexandria.pvc" (dict "name" "alexandriadata" "cfg" .Values.persistence.alexandriadata "root" .) }}
+{{- end }}

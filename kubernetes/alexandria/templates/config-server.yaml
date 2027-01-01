@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: config-server
+  labels: {{- include "alexandria.labels" (dict "name" "config-server" "root" .) | nindent 4 }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {{- include "alexandria.selector" (dict "name" "config-server" "root" .) | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "alexandria.labels" (dict "name" "config-server" "root" .) | nindent 8 }}
+    spec:
+      {{- include "alexandria.podSecurity" (dict "root" .) | nindent 6 }}
+      initContainers:
+        # D8: copy default configs (no clobber, as the image CMD does) and replace the plaintext
+        # example DB password with a placeholder that clients resolve from their own
+        # POSTGRES_PASSWORD env (from the Secret). Idempotent.
+        - name: seed-config
+          image: {{ include "alexandria.image" .Values.configServer.image }}
+          command: [sh, -c]
+          args:
+            - |
+              mkdir -p /config && cp -nr /default-configs/* /config/ &&
+              sed -i 's/^\([[:space:]]*password:[[:space:]]*\)example[[:space:]]*$/\1${POSTGRES_PASSWORD}/' /config/general/application.yml &&
+              ! grep -q 'password: example' /config/general/application.yml
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: {{ include "alexandria.secretName" . }}, key: postgres-password}}
+          {{- include "alexandria.containerSecurity" (dict) | nindent 10 }}
+          volumeMounts:
+            - {name: config, mountPath: /config}
+      containers:
+        - name: config-server
+          image: {{ include "alexandria.image" .Values.configServer.image }}
+          # The image CMD also seeds /config; with a read-only root that is already done by the init container.
+          command: [java, -jar, /config-server.jar]
+          ports: [{name: http, containerPort: 8080}]
+          env:
+            - {name: JAVA_TOOL_OPTIONS, value: {{ .Values.jvmOptions | quote }}}
+          {{- include "alexandria.containerSecurity" (dict) | nindent 10 }}
+          startupProbe:
+            httpGet: {path: /actuator/health, port: http}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /actuator/health, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /actuator/health, port: http}
+            periodSeconds: 20
+          resources: {{- toYaml .Values.configServer.resources | nindent 12 }}
+          volumeMounts:
+            - {name: config, mountPath: /config}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: config
+          persistentVolumeClaim: {claimName: config}
+        - {name: tmp, emptyDir: {}}

@@ -20,7 +20,7 @@ tests:
           content: {path: /engine-rest, pathType: Prefix, backend: {service: {name: workflow-engine, port: {number: 8080}}}}
   - it: does not expose the traefik dashboard, postgres or sftp
     asserts:
-      - notMatchRegex: {path: spec.rules[0].http.paths[0].path, pattern: "dashboard|api$"}
+      - notMatchRegex: {path: "spec.rules[0].http.paths[0].path", pattern: "dashboard|api$"}
   - it: ingress class is configurable
     set: {ingress.className: nginx}
     asserts:

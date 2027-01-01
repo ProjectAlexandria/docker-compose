@@ -7,33 +7,25 @@ tests:
     template: services.yaml
     asserts:
       - equal: {path: spec.template.spec.automountServiceAccountToken, value: false}
-        documentIndex: 0
   - it: spring services run non-root, drop ALL, seccomp RuntimeDefault
     template: services.yaml
-    documentSelector: {path: metadata.name, value: cleanup, matchMany: true}
+    documentSelector: {path: metadata.name, value: cleanup}
     asserts:
       - equal: {path: spec.template.spec.securityContext.runAsNonRoot, value: true}
-        documentIndex: 0
       - equal: {path: spec.template.spec.securityContext.seccompProfile.type, value: RuntimeDefault}
-        documentIndex: 0
-      - equal: {path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation, value: false}
-        documentIndex: 0
-      - equal: {path: spec.template.spec.containers[0].securityContext.capabilities.drop, value: [ALL]}
-        documentIndex: 0
-      - equal: {path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem, value: true}
-        documentIndex: 0
+      - equal: {path: "spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation", value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.capabilities.drop", value: [ALL]}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem", value: true}
   - it: postgres is non-root
     template: postgres.yaml
-    documentSelector: {path: kind, value: StatefulSet}
     asserts:
       - equal: {path: spec.template.spec.securityContext.runAsNonRoot, value: true}
-      - equal: {path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation, value: false}
-      - equal: {path: spec.template.spec.containers[0].securityContext.capabilities.drop, value: [ALL]}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation", value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.capabilities.drop", value: [ALL]}
   - it: grafana, config-server and engine are non-root
     asserts:
       - equal: {path: spec.template.spec.securityContext.runAsNonRoot, value: true}
         template: grafana.yaml
-        documentSelector: {path: kind, value: Deployment}
       - equal: {path: spec.template.spec.securityContext.runAsNonRoot, value: true}
         template: config-server.yaml
       - equal: {path: spec.template.spec.securityContext.runAsNonRoot, value: true}
@@ -41,9 +33,9 @@ tests:
   - it: sftp is the tracked root exception but stays unprivileged
     template: sftp.yaml
     asserts:
-      - equal: {path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation, value: false}
-      - equal: {path: spec.template.spec.containers[0].securityContext.privileged, value: false}
-      - equal: {path: spec.template.spec.containers[0].securityContext.capabilities.drop, value: [ALL]}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation", value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.privileged", value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.capabilities.drop", value: [ALL]}
       - equal: {path: spec.template.spec.securityContext.seccompProfile.type, value: RuntimeDefault}
       - equal: {path: spec.template.spec.automountServiceAccountToken, value: false}
   - it: no workload uses hostNetwork or privileged

@@ -5,52 +5,43 @@ values: [../ci-secret.values.yaml]
 tests:
   - it: spring services have startup, liveness, readiness and memory limits
     template: services.yaml
-    documentSelector: {path: metadata.name, value: maven-license, matchMany: true}
+    documentSelector: {path: metadata.name, value: maven-license}
     asserts:
-      - equal: {path: spec.template.spec.containers[0].startupProbe.httpGet.path, value: /actuator/health}
-        documentIndex: 0
-      - equal: {path: spec.template.spec.containers[0].livenessProbe.httpGet.path, value: /actuator/health/liveness}
-        documentIndex: 0
-      - equal: {path: spec.template.spec.containers[0].readinessProbe.httpGet.path, value: /actuator/health/readiness}
-        documentIndex: 0
-      - exists: {path: spec.template.spec.containers[0].resources.limits.memory}
-        documentIndex: 0
-      - exists: {path: spec.template.spec.containers[0].resources.requests.cpu}
-        documentIndex: 0
-      - notExists: {path: spec.template.spec.containers[0].resources.limits.cpu}
-        documentIndex: 0
+      - equal: {path: "spec.template.spec.containers[0].startupProbe.httpGet.path", value: /actuator/health}
+      - equal: {path: "spec.template.spec.containers[0].livenessProbe.httpGet.path", value: /actuator/health/liveness}
+      - equal: {path: "spec.template.spec.containers[0].readinessProbe.httpGet.path", value: /actuator/health/readiness}
+      - exists: {path: "spec.template.spec.containers[0].resources.limits.memory"}
+      - exists: {path: "spec.template.spec.containers[0].resources.requests.cpu"}
+      - notExists: {path: "spec.template.spec.containers[0].resources.limits.cpu"}
   - it: JVM uses MaxRAMPercentage and not UseContainerSupport off
     template: services.yaml
-    documentSelector: {path: metadata.name, value: maven-license, matchMany: true}
+    documentSelector: {path: metadata.name, value: maven-license}
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: JAVA_TOOL_OPTIONS, value: "-XX:MaxRAMPercentage=75"}
-        documentIndex: 0
   - it: postgres uses pg_isready
     template: postgres.yaml
-    documentSelector: {path: kind, value: StatefulSet}
     asserts:
-      - contains: {path: spec.template.spec.containers[0].readinessProbe.exec.command, content: pg_isready}
-      - exists: {path: spec.template.spec.containers[0].resources.limits.memory}
+      - contains: {path: "spec.template.spec.containers[0].readinessProbe.exec.command", content: pg_isready}
+      - exists: {path: "spec.template.spec.containers[0].resources.limits.memory"}
   - it: grafana uses /api/health
     template: grafana.yaml
-    documentSelector: {path: kind, value: Deployment}
     asserts:
-      - equal: {path: spec.template.spec.containers[0].readinessProbe.httpGet.path, value: /grafana/api/health}
-      - exists: {path: spec.template.spec.containers[0].resources.limits.memory}
+      - equal: {path: "spec.template.spec.containers[0].readinessProbe.httpGet.path", value: /grafana/api/health}
+      - exists: {path: "spec.template.spec.containers[0].resources.limits.memory"}
   - it: engine uses /engine-rest/engine
     template: workflow-engine.yaml
     asserts:
-      - equal: {path: spec.template.spec.containers[0].readinessProbe.httpGet.path, value: /engine-rest/engine}
-      - exists: {path: spec.template.spec.containers[0].resources.limits.memory}
+      - equal: {path: "spec.template.spec.containers[0].readinessProbe.httpGet.path", value: /engine-rest/engine}
+      - exists: {path: "spec.template.spec.containers[0].resources.limits.memory"}
   - it: config-server has probes and resources
     template: config-server.yaml
     asserts:
-      - exists: {path: spec.template.spec.containers[0].readinessProbe}
-      - exists: {path: spec.template.spec.containers[0].resources.limits.memory}
+      - exists: {path: "spec.template.spec.containers[0].readinessProbe"}
+      - exists: {path: "spec.template.spec.containers[0].resources.limits.memory"}
   - it: sftp uses a tcp probe
     template: sftp.yaml
     asserts:
-      - exists: {path: spec.template.spec.containers[0].readinessProbe.tcpSocket}
-      - exists: {path: spec.template.spec.containers[0].resources.limits.memory}
+      - exists: {path: "spec.template.spec.containers[0].readinessProbe.tcpSocket"}
+      - exists: {path: "spec.template.spec.containers[0].resources.limits.memory"}

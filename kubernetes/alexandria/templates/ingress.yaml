@@ -1,0 +1,25 @@
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: alexandria
+  labels: {{- include "alexandria.labels" (dict "name" "alexandria" "root" .) | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- with .Values.ingress.tls }}
+  tls: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    - {{- with .Values.ingress.host }}
+      host: {{ . }}
+      {{- end }}
+      http:
+        paths:
+          - {path: /grafana, pathType: Prefix, backend: {service: {name: grafana, port: {number: 3000}}}}
+          - {path: /operaton, pathType: Prefix, backend: {service: {name: workflow-engine, port: {number: 8080}}}}
+          - {path: /camunda, pathType: Prefix, backend: {service: {name: workflow-engine, port: {number: 8080}}}}
+          - {path: /engine-rest, pathType: Prefix, backend: {service: {name: workflow-engine, port: {number: 8080}}}}
+{{- end }}

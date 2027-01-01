@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sftp
+  labels: {{- include "alexandria.labels" (dict "name" "sftp" "root" .) | nindent 4 }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {{- include "alexandria.selector" (dict "name" "sftp" "root" .) | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "alexandria.labels" (dict "name" "sftp" "root" .) | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: sftp
+          image: {{ include "alexandria.image" .Values.sftp.image }}
+          ports: [{name: sftp, containerPort: 2222}]
+          env:
+            - {name: PASSWORD_ACCESS, value: "true"}
+            - {name: SUDO_ACCESS, value: "false"}
+            - {name: USER_NAME, value: alexandria}
+            - name: USER_PASSWORD
+              valueFrom: {secretKeyRef: {name: {{ include "alexandria.secretName" . }}, key: sftp-password}}
+          # Tracked exception (D12): runs as root (s6 init). Minimal capabilities only.
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            capabilities:
+              drop: [ALL]
+              add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID, SYS_CHROOT, KILL, AUDIT_WRITE]
+          readinessProbe:
+            tcpSocket: {port: sftp}
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: {port: sftp}
+            periodSeconds: 20
+            initialDelaySeconds: 30
+          resources: {{- toYaml .Values.sftp.resources | nindent 12 }}
+          volumeMounts:
+            - {name: data, mountPath: /alexandriadata}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: {{ include "alexandria.dataVolumeName" . }}}

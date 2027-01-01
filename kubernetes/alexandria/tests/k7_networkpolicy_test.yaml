@@ -17,11 +17,11 @@ tests:
   - it: only the initiators may reach the internet on 443
     documentSelector: {path: metadata.name, value: allow-internet-https}
     asserts:
-      - equal: {path: spec.podSelector.matchExpressions[0].values, value: [github-initiator, gitlab-initiator]}
+      - equal: {path: "spec.podSelector.matchExpressions[0].values", value: [github-initiator, gitlab-initiator]}
   - it: postgres accepts traffic only from alexandria pods
     documentSelector: {path: metadata.name, value: allow-to-db}
     asserts:
-      - equal: {path: spec.podSelector.matchLabels["app.kubernetes.io/name"], value: db}
+      - equal: {path: 'spec.podSelector.matchLabels["app.kubernetes.io/name"]', value: db}
   - it: can be disabled
     set: {networkPolicy.enabled: false}
     asserts:

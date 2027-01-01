@@ -1,59 +1,56 @@
 # K1: the chart renders every compose service and piece of infrastructure.
 suite: K1 compose parity
 templates: ["*.yaml"]
-values: [ci-secret.values.yaml]
+values: [../ci-secret.values.yaml]
 tests:
   - it: renders Deployments for every compose service
     asserts:
-      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: grafana}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: grafana, any: true}
         template: grafana.yaml
-      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: sftp}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: sftp, any: true}
         template: sftp.yaml
-      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: config-server}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: config-server, any: true}
         template: config-server.yaml
-      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: workflow-engine}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: workflow-engine, any: true}
         template: workflow-engine.yaml
   - it: renders postgres as a StatefulSet behind the service name db
     asserts:
-      - containsDocument: {kind: StatefulSet, apiVersion: apps/v1, name: db}
+      - containsDocument: {kind: StatefulSet, apiVersion: apps/v1, name: db, any: true}
         template: postgres.yaml
-      - containsDocument: {kind: Service, apiVersion: v1, name: db}
-        template: postgres.yaml
+      - containsDocument: {kind: Service, apiVersion: v1, name: db, any: true}
+        template: postgres-service.yaml
   - it: renders the 10 spring services from the services map
     template: services.yaml
     asserts:
-      - hasDocuments: {count: 20}
+      - hasDocuments: {count: 10}
   - it: renders each spring service name
     template: services.yaml
     asserts:
-      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: filesystem-initiator}
-      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: github-initiator}
-      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: gitlab-initiator}
-      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: module-identification}
-      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: dockerfile-analyzer}
-      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: maven-analyzer}
-      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: maven-license}
-      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: npm-analyzer}
-      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: npm-license}
-      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: cleanup}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: filesystem-initiator, any: true}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: github-initiator, any: true}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: gitlab-initiator, any: true}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: module-identification, any: true}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: dockerfile-analyzer, any: true}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: maven-analyzer, any: true}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: maven-license, any: true}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: npm-analyzer, any: true}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: npm-license, any: true}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: cleanup, any: true}
   - it: keeps compose replica counts
     template: services.yaml
-    documentSelector: {path: metadata.name, value: maven-analyzer, matchMany: true}
+    documentSelector: {path: metadata.name, value: maven-analyzer}
     asserts:
       - equal: {path: spec.replicas, value: 2}
-        documentIndex: 0
   - it: npm-license has 2 replicas
     template: services.yaml
-    documentSelector: {path: metadata.name, value: npm-license, matchMany: true}
+    documentSelector: {path: metadata.name, value: npm-license}
     asserts:
       - equal: {path: spec.replicas, value: 2}
-        documentIndex: 0
   - it: npm-analyzer has 1 replica
     template: services.yaml
-    documentSelector: {path: metadata.name, value: npm-analyzer, matchMany: true}
+    documentSelector: {path: metadata.name, value: npm-analyzer}
     asserts:
       - equal: {path: spec.replicas, value: 1}
-        documentIndex: 0
   - it: config-server and engine use the compose config URI and profile
     template: workflow-engine.yaml
     asserts:
@@ -66,10 +63,9 @@ tests:
   - it: engine uses the operaton image
     template: workflow-engine.yaml
     asserts:
-      - matchRegex: {path: spec.template.spec.containers[0].image, pattern: "^ghcr.io/fabcelhaft/operaton-config-server-ready"}
+      - matchRegex: {path: "spec.template.spec.containers[0].image", pattern: "^ghcr.io/fabcelhaft/operaton-config-server-ready"}
   - it: grafana is served from a sub path with the provisioned datasource
     template: grafana.yaml
-    documentSelector: {path: kind, value: Deployment}
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
@@ -78,7 +74,6 @@ tests:
           path: spec.template.spec.containers[0].env
           content: {name: GF_USERS_ALLOW_SIGN_UP, value: "false"}
   - it: grafana provisions the Postgres datasource
-    template: grafana.yaml
-    documentSelector: {path: kind, value: ConfigMap}
+    template: grafana-config.yaml
     asserts:
       - matchRegex: {path: 'data["db.yml"]', pattern: "url: db:5432"}
