@@ -56,9 +56,25 @@ kind delete cluster --name alexandria
 - **Ingress:** `ingress.className` (default `traefik`), optional `ingress.host` and `ingress.tls`.
 - **/projects:** `persistence.projects.existingClaim` or `.hostPath`; otherwise an emptyDir.
 
+## Values reference (most used)
+| Value | Default | Meaning |
+|---|---|---|
+| `existingSecret` | required | Secret with `postgres-password`, `grafana-admin-password`, `sftp-password` |
+| `ingress.className` / `.host` / `.tls` | `traefik` / any / none | Ingress controller class, host match, TLS secrets |
+| `persistence.alexandriadata.accessMode` / `.storageClassName` / `.existingClaim` | `ReadWriteMany` / default / none | Shared analysis folder; use `ReadWriteOnce` on one node |
+| `persistence.projects.existingClaim` / `.hostPath` | off (emptyDir) | Read-only `/projects` for filesystem-initiator |
+| `postgres.maxConnections` | `300` | Each app opens a pool; 100 is exhausted by 11 apps |
+| `postgres.service.type`, `sftp.service.type` | `ClusterIP` | `NodePort` / `LoadBalancer` to publish |
+| `services.<name>.replicas` | `1` (maven-analyzer and npm-license: `2`) | Replica count per service |
+| `services.<name>.http` | `false` | **Probes.** The 10 services are external-task workers without an HTTP server (no `/actuator` on 8080), so they use a process probe. Set `true` only for a service that serves actuator: it then gets `/actuator/health/liveness` and `/readiness` probes and a Service |
+| `networkPolicy.enabled` | `true` | Default-deny plus minimal allows; only github/gitlab-initiator may reach the internet on 443 |
+| `jvmOptions` | `-XX:MaxRAMPercentage=75` | JVM flags for all Java pods |
+
+Startup order: services and the engine have an init container that waits for config-server, because the apps fail fast (exit 1) when it is not reachable. Readiness of the workers is only a process check, so `smoke.sh` waits for the `Started` log line and fails on any container restart.
+
 ## Findings from the kind smoke test
 - The 10 Alexandria services are Camunda external-task workers **without an HTTP server** (no `/actuator` on 8080; the image HEALTHCHECK fails in compose too). The chart therefore uses a process probe and opt-in `services.<name>.http: true`. Readiness does not prove the app is healthy; the smoke test waits for the `Started` log line.
-- They start slowly on a small runner (up to about 75 s) and may restart once or twice on a cold start (concurrent Hibernate `ddl-auto: update` on the shared DB). Postgres runs with `max_connections=300` (`postgres.maxConnections`), because the default 100 is exhausted by 11 apps.
+- They start slowly on a small runner (up to about 75 s). The earlier cold-start restarts were caused by starting before config-server was reachable and are fixed by the init container. Postgres runs with `max_connections=300` (`postgres.maxConnections`), because the default 100 is exhausted by 11 apps.
 
 ## Not tested
 A real or multi-node cluster, RWX storage classes, LoadBalancer/NodePort, TLS and cert-manager, ingress controllers other than Traefik v3, real GitHub/GitLab scanning (needs tokens), sizing under load, NetworkPolicy enforcement on CNIs other than kind's default.
