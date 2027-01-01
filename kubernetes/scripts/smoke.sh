@@ -46,7 +46,15 @@ stop
 
 # No container in the release may have restarted: the init containers order the startup, so a restart is a real failure.
 restarts="$(kubectl -n "$NS" get pods -o jsonpath='{range .items[*]}{.metadata.name}{" "}{range .status.containerStatuses[*]}{.restartCount}{" "}{end}{"\n"}{end}')"
-if awk '{for(i=2;i<=NF;i++) if ($i>0) bad=1} END{exit !bad}' <<<"$restarts"; then echo "FAIL restarts detected:"; echo "$restarts"; fail=1; else echo "OK   no container restarts"; fi
+if awk '{for(i=2;i<=NF;i++) if ($i>0) bad=1} END{exit !bad}' <<<"$restarts"; then
+  echo "FAIL restarts detected:"; echo "$restarts"; fail=1
+  # Put the cause in the job log itself (artifact upload can fail independently).
+  for pod in $(awk '{for(i=2;i<=NF;i++) if ($i>0) {print $1; break}}' <<<"$restarts"); do
+    echo "--- $pod last state"
+    kubectl -n "$NS" get pod "$pod" -o jsonpath='{range .status.containerStatuses[*]}{.name}{" reason="}{.lastState.terminated.reason}{" exit="}{.lastState.terminated.exitCode}{"\n"}{end}'
+    kubectl -n "$NS" logs "$pod" --previous --tail=30 2>&1 | cut -c1-250
+  done
+else echo "OK   no container restarts"; fi
 
 # Postgres and SFTP
 check kubectl -n "$NS" exec db-0 -- pg_isready -U postgres
