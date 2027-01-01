@@ -25,7 +25,9 @@ for s in $(kubectl -n "$NS" get deploy -l app.kubernetes.io/part-of=alexandria -
   # Process probes mark the pod Ready at once, so wait for the app to log "Started" (slow on a small runner).
   ok=0
   for _ in $(seq 1 120); do
-    if kubectl -n "$NS" logs "deploy/$s" -c "$s" --tail=5000 2>/dev/null | grep -q ' Started '; then ok=1; break; fi
+    # Capture first: "kubectl logs | grep -q" fails under pipefail when grep exits early (SIGPIPE on long logs).
+    applog="$(kubectl -n "$NS" logs "deploy/$s" -c "$s" --tail=5000 2>/dev/null || true)"
+    if grep -q ' Started ' <<<"$applog"; then ok=1; break; fi
     sleep 5
   done
   if [ "$ok" = 1 ]; then echo "OK   $s logged Started"; else echo "FAIL $s never logged Started"; fail=1; fi
