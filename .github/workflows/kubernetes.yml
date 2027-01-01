@@ -76,7 +76,7 @@ jobs:
           helm repo add traefik https://traefik.github.io/charts
           helm install traefik traefik/traefik --namespace traefik --create-namespace \
             --set image.tag=v3.8.3 --set ingressClass.name=traefik --set ingressClass.enabled=true \
-            --set ingressRoute.dashboard.enabled=false --set ports.traefik.expose.default=false \
+            --set ingressRoute.dashboard.enabled=false --set service.type=ClusterIP \
             --wait --timeout 5m
       - name: Create random Secret (generated here, never stored)
         run: |
