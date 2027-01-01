@@ -3,7 +3,8 @@ suite: K8 probes and resources
 templates: [postgres.yaml, grafana.yaml, config-server.yaml, workflow-engine.yaml, services.yaml, sftp.yaml]
 values: [../ci-secret.values.yaml]
 tests:
-  - it: spring services have startup, liveness, readiness and memory limits
+  - it: spring services with http enabled have actuator probes and memory limits
+    set: {services.maven-license.http: true}
     template: services.yaml
     documentSelector: {path: metadata.name, value: maven-license}
     asserts:
@@ -50,8 +51,17 @@ tests:
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: "max_connections=300"}
   - it: spring service probes tolerate a loaded runner
+    set: {services.cleanup.http: true}
     template: services.yaml
     documentSelector: {path: metadata.name, value: cleanup}
     asserts:
       - equal: {path: "spec.template.spec.containers[0].livenessProbe.timeoutSeconds", value: 5}
       - equal: {path: "spec.template.spec.containers[0].readinessProbe.timeoutSeconds", value: 5}
+  - it: services without an http server (the default, they are external-task workers) use a process probe
+    template: services.yaml
+    documentSelector: {path: metadata.name, value: cleanup}
+    asserts:
+      - exists: {path: "spec.template.spec.containers[0].livenessProbe.exec"}
+      - exists: {path: "spec.template.spec.containers[0].readinessProbe.exec"}
+      - notExists: {path: "spec.template.spec.containers[0].livenessProbe.httpGet"}
+      - exists: {path: "spec.template.spec.containers[0].resources.limits.memory"}
