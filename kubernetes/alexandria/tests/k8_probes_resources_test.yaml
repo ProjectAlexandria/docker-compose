@@ -7,7 +7,7 @@ tests:
     template: services.yaml
     documentSelector: {path: metadata.name, value: maven-license}
     asserts:
-      - equal: {path: "spec.template.spec.containers[0].startupProbe.httpGet.path", value: /actuator/health}
+      - exists: {path: "spec.template.spec.containers[0].startupProbe.tcpSocket"}
       - equal: {path: "spec.template.spec.containers[0].livenessProbe.httpGet.path", value: /actuator/health/liveness}
       - equal: {path: "spec.template.spec.containers[0].readinessProbe.httpGet.path", value: /actuator/health/readiness}
       - exists: {path: "spec.template.spec.containers[0].resources.limits.memory"}
