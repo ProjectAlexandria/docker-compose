@@ -36,7 +36,7 @@ kubectl -n traefik port-forward svc/traefik 8080:80 &
 curl -I http://localhost:8080/operaton/app/      # engine UI
 curl http://localhost:8080/engine-rest/engine
 curl http://localhost:8080/grafana/api/health
-kubernetes/scripts/smoke.sh                        # everything above plus each /actuator/health
+kubernetes/scripts/smoke.sh                        # everything above plus service start checks, config-server health, pg_isready, SFTP port
 kubectl -n alexandria port-forward svc/db 5432:5432     # Postgres
 kubectl -n alexandria port-forward svc/sftp 2222:2222   # SFTP
 ```
@@ -55,6 +55,10 @@ kind delete cluster --name alexandria
 - **Not exposed by default:** Postgres, SFTP (ClusterIP, use port-forward; `postgres.service.type` / `sftp.service.type` are configurable), Traefik dashboard.
 - **Ingress:** `ingress.className` (default `traefik`), optional `ingress.host` and `ingress.tls`.
 - **/projects:** `persistence.projects.existingClaim` or `.hostPath`; otherwise an emptyDir.
+
+## Findings from the kind smoke test
+- The 10 Alexandria services are Camunda external-task workers **without an HTTP server** (no `/actuator` on 8080; the image HEALTHCHECK fails in compose too). The chart therefore uses a process probe and opt-in `services.<name>.http: true`. Readiness does not prove the app is healthy; the smoke test waits for the `Started` log line.
+- They start slowly on a small runner (up to about 75 s) and may restart once or twice on a cold start (concurrent Hibernate `ddl-auto: update` on the shared DB). Postgres runs with `max_connections=300` (`postgres.maxConnections`), because the default 100 is exhausted by 11 apps.
 
 ## Not tested
 A real or multi-node cluster, RWX storage classes, LoadBalancer/NodePort, TLS and cert-manager, ingress controllers other than Traefik v3, real GitHub/GitLab scanning (needs tokens), sizing under load, NetworkPolicy enforcement on CNIs other than kind's default.
