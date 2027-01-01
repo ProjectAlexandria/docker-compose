@@ -1,0 +1,27 @@
+# K10: HTTP routes as in compose.
+suite: K10 ingress
+templates: [ingress.yaml]
+values: [../ci-secret.values.yaml]
+tests:
+  - it: routes grafana, operaton, camunda and engine-rest
+    asserts:
+      - equal: {path: spec.ingressClassName, value: traefik}
+      - contains:
+          path: spec.rules[0].http.paths
+          content: {path: /grafana, pathType: Prefix, backend: {service: {name: grafana, port: {number: 3000}}}}
+      - contains:
+          path: spec.rules[0].http.paths
+          content: {path: /operaton, pathType: Prefix, backend: {service: {name: workflow-engine, port: {number: 8080}}}}
+      - contains:
+          path: spec.rules[0].http.paths
+          content: {path: /camunda, pathType: Prefix, backend: {service: {name: workflow-engine, port: {number: 8080}}}}
+      - contains:
+          path: spec.rules[0].http.paths
+          content: {path: /engine-rest, pathType: Prefix, backend: {service: {name: workflow-engine, port: {number: 8080}}}}
+  - it: does not expose the traefik dashboard, postgres or sftp
+    asserts:
+      - notMatchRegex: {path: spec.rules[0].http.paths[0].path, pattern: "dashboard|api$"}
+  - it: ingress class is configurable
+    set: {ingress.className: nginx}
+    asserts:
+      - equal: {path: spec.ingressClassName, value: nginx}

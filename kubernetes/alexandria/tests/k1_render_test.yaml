@@ -1,0 +1,84 @@
+# K1: the chart renders every compose service and piece of infrastructure.
+suite: K1 compose parity
+templates: ["*.yaml"]
+values: [ci-secret.values.yaml]
+tests:
+  - it: renders Deployments for every compose service
+    asserts:
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: grafana}
+        template: grafana.yaml
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: sftp}
+        template: sftp.yaml
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: config-server}
+        template: config-server.yaml
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: workflow-engine}
+        template: workflow-engine.yaml
+  - it: renders postgres as a StatefulSet behind the service name db
+    asserts:
+      - containsDocument: {kind: StatefulSet, apiVersion: apps/v1, name: db}
+        template: postgres.yaml
+      - containsDocument: {kind: Service, apiVersion: v1, name: db}
+        template: postgres.yaml
+  - it: renders the 10 spring services from the services map
+    template: services.yaml
+    asserts:
+      - hasDocuments: {count: 20}
+  - it: renders each spring service name
+    template: services.yaml
+    asserts:
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: filesystem-initiator}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: github-initiator}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: gitlab-initiator}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: module-identification}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: dockerfile-analyzer}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: maven-analyzer}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: maven-license}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: npm-analyzer}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: npm-license}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: cleanup}
+  - it: keeps compose replica counts
+    template: services.yaml
+    documentSelector: {path: metadata.name, value: maven-analyzer, matchMany: true}
+    asserts:
+      - equal: {path: spec.replicas, value: 2}
+        documentIndex: 0
+  - it: npm-license has 2 replicas
+    template: services.yaml
+    documentSelector: {path: metadata.name, value: npm-license, matchMany: true}
+    asserts:
+      - equal: {path: spec.replicas, value: 2}
+        documentIndex: 0
+  - it: npm-analyzer has 1 replica
+    template: services.yaml
+    documentSelector: {path: metadata.name, value: npm-analyzer, matchMany: true}
+    asserts:
+      - equal: {path: spec.replicas, value: 1}
+        documentIndex: 0
+  - it: config-server and engine use the compose config URI and profile
+    template: workflow-engine.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SPRING_CLOUD_CONFIG_URI, value: "http://config-server:8080"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SPRING_PROFILES_ACTIVE, value: config-server}
+  - it: engine uses the operaton image
+    template: workflow-engine.yaml
+    asserts:
+      - matchRegex: {path: spec.template.spec.containers[0].image, pattern: "^ghcr.io/fabcelhaft/operaton-config-server-ready"}
+  - it: grafana is served from a sub path with the provisioned datasource
+    template: grafana.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: GF_SERVER_SERVE_FROM_SUB_PATH, value: "true"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: GF_USERS_ALLOW_SIGN_UP, value: "false"}
+  - it: grafana provisions the Postgres datasource
+    template: grafana.yaml
+    documentSelector: {path: kind, value: ConfigMap}
+    asserts:
+      - matchRegex: {path: 'data["db.yml"]', pattern: "url: db:5432"}

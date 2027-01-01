@@ -1,0 +1,26 @@
+# K11: persistence.
+suite: K11 storage
+templates: [pvc.yaml, postgres.yaml, services.yaml]
+values: [../ci-secret.values.yaml]
+tests:
+  - it: alexandriadata is RWX by default and configurable
+    template: pvc.yaml
+    documentSelector: {path: metadata.name, value: alexandriadata}
+    asserts:
+      - equal: {path: spec.accessModes, value: [ReadWriteMany]}
+  - it: access mode can be overridden for single-node clusters
+    set: {persistence.alexandriadata.accessMode: ReadWriteOnce}
+    template: pvc.yaml
+    documentSelector: {path: metadata.name, value: alexandriadata}
+    asserts:
+      - equal: {path: spec.accessModes, value: [ReadWriteOnce]}
+  - it: config and grafana claims exist
+    template: pvc.yaml
+    asserts:
+      - containsDocument: {kind: PersistentVolumeClaim, apiVersion: v1, name: config}
+      - containsDocument: {kind: PersistentVolumeClaim, apiVersion: v1, name: grafana-data}
+  - it: postgres has a volumeClaimTemplate
+    template: postgres.yaml
+    documentSelector: {path: kind, value: StatefulSet}
+    asserts:
+      - equal: {path: spec.volumeClaimTemplates[0].metadata.name, value: db}
