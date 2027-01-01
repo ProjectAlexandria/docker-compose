@@ -25,7 +25,7 @@ spec:
             {{- include "alexandria.springEnv" $ | nindent 12 }}
           {{- include "alexandria.containerSecurity" (dict) | nindent 10 }}
           startupProbe:
-            httpGet: {path: /actuator/health, port: http}
+            tcpSocket: {port: http}
             periodSeconds: 5
             failureThreshold: 90
           livenessProbe:
