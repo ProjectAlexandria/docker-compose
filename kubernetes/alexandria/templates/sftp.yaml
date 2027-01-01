@@ -1,3 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sftp-users
+  labels: {{- include "alexandria.labels" (dict "name" "sftp" "root" .) | nindent 4 }}
+data:
+  # Public keys only (not secret). SFTPGo imports this at start (SFTPGO_LOADDATA_FROM). No password is set,
+  # and password / keyboard-interactive login is disabled in the Deployment.
+  users.json: {{ include "alexandria.sftpUsers" . | quote }}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -11,30 +21,33 @@ spec:
   template:
     metadata:
       labels: {{- include "alexandria.labels" (dict "name" "sftp" "root" .) | nindent 8 }}
+      annotations:
+        checksum/users: {{ include "alexandria.sftpUsers" . | sha256sum }}
     spec:
-      automountServiceAccountToken: false
-      {{- with .Values.imagePullSecrets }}
-      imagePullSecrets: {{ toYaml . | nindent 8 }}
-      {{- end }}
-      securityContext:
-        seccompProfile: {type: RuntimeDefault}
+      {{- include "alexandria.podSecurity" (dict "root" . "user" .Values.sftp.runAsUser "fsGroup" .Values.sftp.runAsUser) | nindent 6 }}
       containers:
         - name: sftp
           image: {{ include "alexandria.image" .Values.sftp.image }}
+          args: ["sftpgo", "serve"]
           ports: [{name: sftp, containerPort: 2222}]
+          workingDir: /var/lib/sftpgo
           env:
-            - {name: PASSWORD_ACCESS, value: "true"}
-            - {name: SUDO_ACCESS, value: "false"}
-            - {name: USER_NAME, value: alexandria}
-            - name: USER_PASSWORD
-              valueFrom: {secretKeyRef: {name: {{ include "alexandria.secretName" . }}, key: sftp-password}}
-          # Tracked exception (D12): runs as root (s6 init). Minimal capabilities only.
+            - {name: SFTPGO_LOG_LEVEL, value: info}
+            - {name: SFTPGO_SFTPD__BINDINGS__0__PORT, value: "2222"}
+            # Key authentication only.
+            - {name: SFTPGO_SFTPD__PASSWORD_AUTHENTICATION, value: "0"}
+            - {name: SFTPGO_SFTPD__KEYBOARD_INTERACTIVE_AUTHENTICATION, value: "0"}
+            # No web admin, web client or REST API: users come from the ConfigMap.
+            - {name: SFTPGO_HTTPD__BINDINGS__0__PORT, value: "0"}
+            - {name: SFTPGO_FTPD__BINDINGS__0__PORT, value: "0"}
+            - {name: SFTPGO_WEBDAVD__BINDINGS__0__PORT, value: "0"}
+            - {name: SFTPGO_LOADDATA_FROM, value: /etc/sftp-users/users.json}
+            - {name: SFTPGO_LOADDATA_MODE, value: "0"}
           securityContext:
             allowPrivilegeEscalation: false
             privileged: false
-            capabilities:
-              drop: [ALL]
-              add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID, SYS_CHROOT, KILL, AUDIT_WRITE]
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
           readinessProbe:
             tcpSocket: {port: sftp}
             periodSeconds: 10
@@ -45,6 +58,16 @@ spec:
           resources: {{- toYaml .Values.sftp.resources | nindent 12 }}
           volumeMounts:
             - {name: data, mountPath: /alexandriadata}
+            - {name: state, mountPath: /var/lib/sftpgo}
+            - {name: users, mountPath: /etc/sftp-users, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
       volumes:
         - name: data
           persistentVolumeClaim: {claimName: {{ include "alexandria.dataVolumeName" . }}}
+        # Host keys and the SFTPGo database; persisted so clients do not see a changed host key after a restart.
+        - name: state
+          persistentVolumeClaim: {claimName: sftp-state}
+        - name: users
+          configMap: {name: sftp-users}
+        - name: tmp
+          emptyDir: {}

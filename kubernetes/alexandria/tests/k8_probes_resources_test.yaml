@@ -43,6 +43,7 @@ tests:
       - exists: {path: "spec.template.spec.containers[0].resources.limits.memory"}
   - it: sftp uses a tcp probe
     template: sftp.yaml
+    documentSelector: {path: kind, value: Deployment}
     asserts:
       - exists: {path: "spec.template.spec.containers[0].readinessProbe.tcpSocket"}
       - exists: {path: "spec.template.spec.containers[0].resources.limits.memory"}

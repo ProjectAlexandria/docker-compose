@@ -1,8 +1,7 @@
 # Project Alexandria Helm chart. One release per namespace: service names (db, config-server,
 # workflow-engine, ...) are fixed because config-server's default configs reference them.
 
-# REQUIRED. Name of an existing Secret with the keys postgres-password, grafana-admin-password
-# and sftp-password. The chart never creates or ships passwords.
+# REQUIRED. Name of an existing Secret with the keys postgres-password and grafana-admin-password. The chart never creates or ships passwords.
 existingSecret: ""
 
 imagePullSecrets: []
@@ -37,6 +36,10 @@ persistence:
     storageClassName: ""
     accessMode: ReadWriteMany   # use ReadWriteOnce on a single-node cluster (kind)
     existingClaim: ""
+  sftpState:   # SFTP host keys and database (so the host key survives restarts)
+    size: 64Mi
+    storageClassName: ""
+    accessMode: ReadWriteOnce
   grafana:
     size: 1Gi
     storageClassName: ""
@@ -69,16 +72,22 @@ grafana:
     limits: {memory: 512Mi}
 
 sftp:
-  image: {repository: lscr.io/linuxserver/openssh-server, tag: "10.3_p1-r2-ls249"}
+  # Non-root SFTPGo (uid 10001 here), key authentication only, no password login.
+  image: {repository: drakkan/sftpgo, tag: v2.7.1-alpine, digest: "sha256:5df7d1abcce383c11a8fe118514bcf24b1d6dda2a990a2b77b52f0e10431b7be"}
+  runAsUser: 10001
+  # REQUIRED: SSH public keys (one line each, e.g. the contents of id_ed25519.pub) that may log in as "alexandria".
+  authorizedKeys: []
   service: {type: ClusterIP}
   networkPolicy:
-    # Who may reach port 2222. Default: any pod in any namespace (uploads come from users
-    # via port-forward, NodePort or LoadBalancer). Narrow it with podSelector, namespaceSelector or ipBlock entries.
+    # Who may reach port 2222. The default admits pods in the cluster only (any namespace), which is
+    # enough for port-forward and in-cluster clients. It does NOT admit traffic from outside the cluster:
+    # for NodePort or LoadBalancer uploads add an ipBlock with the client CIDR, e.g.
+    #   from: [{ipBlock: {cidr: 203.0.113.0/24}}]
+    # (the list replaces the default; repeat the podSelector entry below if pods must still reach it).
+    # Some CNIs and LoadBalancers source-NAT, so the ipBlock must match the address the node sees.
     from:
       - podSelector: {}
         namespaceSelector: {}
-  # Tracked exception (D12): the linuxserver image starts as root (s6). Capabilities are
-  # dropped to the minimum it needs. See kubernetes/README.md.
   resources:
     requests: {cpu: 20m, memory: 64Mi}
     limits: {memory: 256Mi}

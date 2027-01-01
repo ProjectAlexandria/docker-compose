@@ -58,5 +58,19 @@ else echo "OK   no container restarts"; fi
 
 # Postgres and SFTP
 check kubectl -n "$NS" exec db-0 -- pg_isready -U postgres
-pf "$NS" sftp 12222 2222 && check bash -c '(echo > /dev/tcp/127.0.0.1/12222)'; stop
+# SFTP: runs non-root, key login uploads a file, password login is refused.
+# SFTP_KEY is the private key whose public half was passed as sftp.authorizedKeys (CI generates it).
+check bash -c '[ "$(kubectl -n "$1" exec deploy/sftp -- id -u)" != 0 ]' _ "$NS"
+if [ -n "${SFTP_KEY:-}" ]; then
+  SSHO=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10)
+  pf "$NS" sftp 12222 2222 || { echo "FAIL port-forward sftp"; fail=1; }
+  echo "smoke $(date +%s)" > /tmp/sftp-smoke.txt
+  check bash -c 'printf "put /tmp/sftp-smoke.txt\nls\n" | sftp -P 12222 "${@:2}" -i "$1" -b - alexandria@127.0.0.1' _ "$SFTP_KEY" "${SSHO[@]}"
+  check kubectl -n "$NS" exec deploy/sftp -- test -s /alexandriadata/sftp-smoke.txt
+  if ssh -p 12222 "${SSHO[@]}" -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive alexandria@127.0.0.1 true 2>/dev/null
+  then echo "FAIL sftp accepted password login"; fail=1; else echo "OK   sftp refuses password login"; fi
+  stop
+else
+  pf "$NS" sftp 12222 2222 && check bash -c '(echo > /dev/tcp/127.0.0.1/12222)'; stop
+fi
 exit $fail

@@ -11,10 +11,11 @@ tests:
     template: grafana.yaml
     asserts:
       - equal: {path: "spec.template.spec.containers[0].image", value: "grafana/grafana:13.4.1"}
-  - it: sftp 10.3_p1-r2-ls249
+  - it: sftp is sftpgo v2.7.1 pinned by digest
     template: sftp.yaml
+    documentSelector: {path: kind, value: Deployment}
     asserts:
-      - equal: {path: "spec.template.spec.containers[0].image", value: "lscr.io/linuxserver/openssh-server:10.3_p1-r2-ls249"}
+      - matchRegex: {path: "spec.template.spec.containers[0].image", pattern: '^drakkan/sftpgo:v2.7.1-alpine@sha256:[0-9a-f]{64}$'}
   - it: alexandria images are pinned by digest
     template: services.yaml
     documentSelector: {path: metadata.name, value: cleanup}

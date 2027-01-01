@@ -46,16 +46,51 @@ services:
     depends_on:
       - db
       - loadbalancer
-  sftp:
-    image: lscr.io/linuxserver/openssh-server:${SFTP_VERSION}
-    restart: unless-stopped
-    environment:
-      - PASSWORD_ACCESS=true
-      - SUDO_ACCESS=false
-      - USER_NAME=alexandria
-      - USER_PASSWORD=${SFTP_PASSWORD:?copy .env.example to .env}
+  # One-shot: makes the shared volume writable for the non-root SFTP user (uid 10001). Only CHOWN, then exits.
+  sftp-init:
+    image: drakkan/sftpgo:${SFTP_VERSION}
+    user: "0"
+    entrypoint: ["chown", "10001:10001", "/alexandriadata"]
+    restart: "no"
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: ["no-new-privileges:true"]
     volumes:
       - "alexandriadata:/alexandriadata"
+  sftp:
+    image: drakkan/sftpgo:${SFTP_VERSION}
+    restart: unless-stopped
+    # Non-root, key authentication only (no password login), no web admin / REST API.
+    user: "10001:10001"
+    working_dir: /var/lib/sftpgo
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      sftp-init: {condition: service_completed_successfully}
+    tmpfs:
+      - /tmp
+    environment:
+      - SFTPGO_LOG_LEVEL=info
+      - SFTPGO_SFTPD__BINDINGS__0__PORT=2222
+      - SFTPGO_SFTPD__PASSWORD_AUTHENTICATION=0
+      - SFTPGO_SFTPD__KEYBOARD_INTERACTIVE_AUTHENTICATION=0
+      - SFTPGO_HTTPD__BINDINGS__0__PORT=0
+      - SFTPGO_FTPD__BINDINGS__0__PORT=0
+      - SFTPGO_WEBDAVD__BINDINGS__0__PORT=0
+      - SFTPGO_LOADDATA_FROM=/tmp/users.json
+      - SFTPGO_LOADDATA_MODE=0
+      - SFTP_PUBLIC_KEY=${SFTP_PUBLIC_KEY:?set SFTP_PUBLIC_KEY in .env (contents of your id_ed25519.pub, without the comment)}
+    # Builds the user import from the public key, then starts SFTPGo.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        printf '{"users":[{"username":"alexandria","status":1,"home_dir":"/alexandriadata","permissions":{"/":["*"]},"public_keys":["%s"]}]}' "$$SFTP_PUBLIC_KEY" > /tmp/users.json
+        exec sftpgo serve
+    volumes:
+      - "alexandriadata:/alexandriadata"
+      - "sftp_state:/var/lib/sftpgo"
     labels:
       - service=${TRAEFIK_INDENT}
       - traefik.enable=true
@@ -225,6 +260,7 @@ services:
       - workflow-engine
 
 volumes:
+  sftp_state: {} # SFTP host keys and database
   config: {} # Configuration
   db: {}
   alexandriadata: {} # Shared storage for analyzing services

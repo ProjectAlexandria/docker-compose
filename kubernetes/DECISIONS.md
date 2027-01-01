@@ -15,7 +15,7 @@ Short record of the approved plan (rev 1). Reasons are in one line each.
 | D9 | Probes replace `depends_on`; services are workers without HTTP, so process probe (HTTP opt-in); init container waits for config-server | Found in the kind smoke test; plan assumed actuator on all services |
 | D10 | Requests plus memory limit, no CPU limit; `-XX:MaxRAMPercentage=75` | Avoids throttling; fits a CI node |
 | D11 | Infra versions as in compose (FAB-215); Alexandria images `main@sha256:` digest-pinned via `scripts/pin-digests.sh` | Reproducible until releases exist |
-| D12 | Restricted pod security (non-root, drop ALL, seccomp, no SA token); SFTP image is the tracked exception (starts as root) | Security review; waiver tracked |
+| D12 | Restricted pod security (non-root, drop ALL, seccomp, no SA token); SFTP is SFTPGo as uid 10001 with key-only login (no exception, FAB-242) | Security review FAB-235 waiver closed |
 | D13 | Default-deny NetworkPolicies with minimal allows; internet 443 only for github/gitlab-initiator | Least privilege |
 | D14 | kind is the test target (CI smoke test) | Standard in CI; k3d brings its own Traefik |
 
