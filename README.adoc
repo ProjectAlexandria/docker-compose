@@ -6,7 +6,7 @@ Deployment of Project Alexandria with Docker Compose: Traefik, PostgreSQL, SFTP,
 
 [source,bash]
 ----
-# set passwords and ports in .env (see the run guide), then
+cp .env.example .env   # then replace every "example" password
 docker compose up -d
 docker compose ps
 ----
@@ -17,10 +17,13 @@ https://github.com/ProjectAlexandria/monorepo-workspace/tree/main/docs/run-guide
 == Files
 
 * `docker-compose.yml`: all services and volumes (`config`, `db`, `alexandriadata`, `grafana_data`)
-* `.env`: ports and passwords; **placeholders only, never commit real secrets**
+* `.env.example`: template for `.env` (ports, image versions, `PROJECTS_PATH`, passwords). `.env` is git-ignored; compose refuses to start while a password variable is unset. **Placeholders only, never commit real secrets.**
 * `docker-compose/grafana/provisioning/datasources/db.yml`: Grafana data source `Postgres`
 
 == Known points
 
-* The volume of `filesystem-initiator` contains a hard-coded Windows path; adapt it.
+* `PROJECTS_PATH` (default `./projects`) is the host directory mounted read-only into `filesystem-initiator`; on Windows use e.g. `C:/Users/you/git/projects`.
+* Infrastructure images are pinned via `.env` (`TRAEFIK_VERSION`, `POSTGRES_VERSION`, `GRAFANA_VERSION`, `SFTP_VERSION`). Postgres stays on major 14 (a major upgrade needs dump and restore). The service images stay on `:main`.
+* Postgres is published on `127.0.0.1` only (`POSTGRES_BIND`). Set `POSTGRES_BIND=0.0.0.0` to expose it.
+* Traefik was upgraded from v2.6 to v3; the dashboard/API router, Operaton routes and SFTP password login still have no authentication. Do not expose this stack to untrusted networks.
 * Adding or renaming a service or port means editing this repo too.
