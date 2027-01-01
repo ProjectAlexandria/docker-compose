@@ -1,0 +1,33 @@
+# Smaller footprint for the GitHub Actions runner / kind (single node, local-path storage).
+existingSecret: alexandria-secrets
+persistence:
+  alexandriadata:
+    accessMode: ReadWriteOnce   # kind has no RWX storage class
+    size: 1Gi
+  config: {size: 256Mi}
+  grafana: {size: 256Mi}
+postgres:
+  storage: {size: 1Gi}
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 512Mi}
+grafana:
+  resources:
+    requests: {cpu: 20m, memory: 96Mi}
+    limits: {memory: 384Mi}
+sftp:
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {memory: 128Mi}
+configServer:
+  resources:
+    requests: {cpu: 20m, memory: 128Mi}
+    limits: {memory: 384Mi}
+workflowEngine:
+  resources:
+    requests: {cpu: 50m, memory: 256Mi}
+    limits: {memory: 768Mi}
+serviceDefaults:
+  resources:
+    requests: {cpu: 20m, memory: 128Mi}
+    limits: {memory: 512Mi}

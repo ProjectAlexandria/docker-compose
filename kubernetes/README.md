@@ -1,0 +1,60 @@
+# Alexandria on Kubernetes (draft run guide)
+
+Helm chart `kubernetes/alexandria/` deploys everything `docker-compose.yml` deploys. Compose is unchanged; both run side by side. Tested target: **kind** with Traefik v3 (see CI). Draft; the Technical Writer polishes it.
+
+## Prerequisites
+kind, Helm 3, kubectl, Docker. Use one release per namespace (service names like `db` and `config-server` are fixed because config-server's default configs reference them).
+
+## 1. Cluster and ingress controller
+```bash
+kind create cluster --config kubernetes/kind/kind-config.yaml
+helm repo add traefik https://traefik.github.io/charts
+helm install traefik traefik/traefik -n traefik --create-namespace \
+  --set image.tag=v3.8.3 --set ingressClass.name=traefik --wait
+```
+
+## 2. Create the Secret (no defaults are shipped)
+```bash
+kubectl create namespace alexandria
+kubectl -n alexandria create secret generic alexandria-secrets \
+  --from-literal=postgres-password="$(openssl rand -hex 16)" \
+  --from-literal=grafana-admin-password="$(openssl rand -hex 16)" \
+  --from-literal=sftp-password="$(openssl rand -hex 16)"
+```
+The chart fails at render time if `existingSecret` is not set. External Secrets Operator or SOPS work through the same Secret name.
+
+## 3. Install
+```bash
+helm install alexandria kubernetes/alexandria -n alexandria -f kubernetes/ci-values.yaml
+kubectl -n alexandria wait --for=condition=Ready pod --all --timeout=15m
+```
+`ci-values.yaml` is sized for kind and uses ReadWriteOnce for the shared folder. On a real cluster use an RWX storage class for `persistence.alexandriadata.storageClassName` (default access mode is ReadWriteMany).
+
+## 4. Verify
+```bash
+kubectl -n traefik port-forward svc/traefik 8080:80 &
+curl -I http://localhost:8080/operaton/app/      # engine UI
+curl http://localhost:8080/engine-rest/engine
+curl http://localhost:8080/grafana/api/health
+kubernetes/scripts/smoke.sh                        # everything above plus each /actuator/health
+kubectl -n alexandria port-forward svc/db 5432:5432     # Postgres
+kubectl -n alexandria port-forward svc/sftp 2222:2222   # SFTP
+```
+
+## 5. Uninstall
+```bash
+helm uninstall alexandria -n alexandria
+kubectl -n alexandria delete pvc --all     # PVCs are kept by default
+kind delete cluster --name alexandria
+```
+
+## Design notes
+- **Images:** infrastructure uses the same fixed versions as compose (Traefik v3.8.3, Postgres 14.25, Grafana 13.4.1, openssh-server 10.3_p1-r2-ls249). Alexandria images are `main@sha256:...`; refresh with `kubernetes/scripts/pin-digests.sh`.
+- **DB password (D8):** config-server's default `general/application.yml` contains `password: example`. An init container rewrites it on the `/config` volume to `${POSTGRES_PASSWORD}`, which every service resolves from its own env (from the Secret). Remote config would beat a local `SPRING_DATASOURCE_PASSWORD` env var, which is why the placeholder is used. `smoke.sh` checks that config-server does not serve `example`. Existing `/config` volumes that already customised the password are left alone.
+- **Security:** all pods non-root, drop ALL, seccomp RuntimeDefault, no service-account token, default-deny NetworkPolicies (only github/gitlab-initiator may reach the internet on 443). **Exception:** the linuxserver SFTP image starts as root (s6); it keeps only the capabilities it needs. Tracked for the Security Engineer.
+- **Not exposed by default:** Postgres, SFTP (ClusterIP, use port-forward; `postgres.service.type` / `sftp.service.type` are configurable), Traefik dashboard.
+- **Ingress:** `ingress.className` (default `traefik`), optional `ingress.host` and `ingress.tls`.
+- **/projects:** `persistence.projects.existingClaim` or `.hostPath`; otherwise an emptyDir.
+
+## Not tested
+A real or multi-node cluster, RWX storage classes, LoadBalancer/NodePort, TLS and cert-manager, ingress controllers other than Traefik v3, real GitHub/GitLab scanning (needs tokens), sizing under load, NetworkPolicy enforcement on CNIs other than kind's default.
