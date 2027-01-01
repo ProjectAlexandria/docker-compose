@@ -45,3 +45,13 @@ tests:
     asserts:
       - exists: {path: "spec.template.spec.containers[0].readinessProbe.tcpSocket"}
       - exists: {path: "spec.template.spec.containers[0].resources.limits.memory"}
+  - it: postgres allows enough connections for 11 spring apps (smoke finding, default 100 is exhausted)
+    template: postgres.yaml
+    asserts:
+      - contains: {path: spec.template.spec.containers[0].args, content: "max_connections=300"}
+  - it: spring service probes tolerate a loaded runner
+    template: services.yaml
+    documentSelector: {path: metadata.name, value: cleanup}
+    asserts:
+      - equal: {path: spec.template.spec.containers[0].livenessProbe.timeoutSeconds, value: 5}
+      - equal: {path: spec.template.spec.containers[0].readinessProbe.timeoutSeconds, value: 5}
